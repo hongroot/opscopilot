@@ -28,7 +28,7 @@ Go Temporal Worker
 Safe task activity (blocked until an approved connector is configured)
 ```
 
-Temporal is the durable workflow authority for this initial slice. The API does not execute infrastructure commands. The M1 activity intentionally returns a blocked state with an explicit explanation because cloud connectors, policy checks, approval, and executor isolation have not yet been implemented.
+Temporal is the durable workflow authority for this initial slice. The task center calls the Go API through Next.js same-origin route handlers, avoiding browser CORS coupling. The API does not execute infrastructure commands. The M1 activity intentionally returns a blocked state with an explicit explanation because cloud connectors, policy checks, approval, and executor isolation have not yet been implemented.
 
 ## Target architecture
 

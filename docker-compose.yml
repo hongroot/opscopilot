@@ -62,7 +62,7 @@ services:
       postgres:
         condition: service_healthy
       temporal:
-        condition: service_started
+        condition: service_healthy
 
 volumes:
   postgres-data:

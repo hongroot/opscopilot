@@ -12,15 +12,31 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: opscopilot
+          POSTGRES_USER: opscopilot
+          POSTGRES_PASSWORD: opscopilot_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U opscopilot -d opscopilot"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://opscopilot:opscopilot_dev@localhost:5432/opscopilot?sslmode=disable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23"
-          cache: true
+          cache: false
       - name: Download dependencies
         run: go mod tidy
-      - name: Test
-        run: go test ./...
+      - name: Test (including PostgreSQL integration)
+        run: go test -count=1 ./...
       - name: Build
         run: go build ./cmd/opscopilot

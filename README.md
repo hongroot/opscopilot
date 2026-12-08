@@ -11,7 +11,7 @@
 - Durable task submit/query/cancel API
 - Next.js control-plane shell with the fixed nine business navigation areas
 - Docker Compose development topology
-- GitHub Actions Go and Web CI
+- GitHub Actions Go and Web CI (Go CI provisions PostgreSQL 16 for repository integration tests)
 
 > 安全边界：当前 M1 不执行任何 Kubernetes、云平台或主机变更。由于尚未配置真实连接器、Policy Engine、审批和隔离执行身份，任务会明确返回 `blocked`，不会伪装成已经完成运维操作。UI 中未接入的数据源显示为空状态，不填充虚构指标。
 
@@ -65,6 +65,8 @@ curl -X POST http://localhost:8080/api/v1/tasks/<task-id>/cancel
 ```
 
 Supported task types: `diagnostic`, `recommendation`, `change`. The `change` type is only accepted into the durable workflow at this stage; no change is executed.
+
+The Go CI pipeline provisions PostgreSQL 16 and runs the persistence lifecycle integration test when `DATABASE_URL` is set.
 
 ## Development checks
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import TaskCenter from "./tasks";
 import {
   Activity, Bot, Boxes, BarChart3, ChevronDown,
   ChevronRight, CircleHelp, Cloud, Cpu, Database, Globe2, LayoutDashboard,
@@ -94,7 +95,9 @@ export default function HomePage() {
             <button className="button secondary" onClick={() => window.location.reload()}><RefreshCw size={15} /> 刷新</button>
           </div>
 
-          {isCluster ? (
+          {active === "云端任务中心" ? (
+            <TaskCenter />
+          ) : isCluster ? (
             <section className="panel">
               <div className="panel-toolbar">
                 <div className="search-box"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="按集群名称查询" /></div>

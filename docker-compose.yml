@@ -42,6 +42,18 @@ services:
       temporal:
         condition: service_started
 
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    environment:
+      OPS_API_INTERNAL_URL: http://api:8080
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
   worker:
     build: .
     entrypoint: ["/opscopilot", "worker"]

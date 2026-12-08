@@ -7,7 +7,7 @@ Last updated: 2026-12-09
 - Repository: hongroot/opscopilot
 - Default branch: main
 - Initial repository inspection found only README.md and MASTER_DEVELOPMENT_PROMPT.md.
-- No pre-existing application source, UI, database schema, or service implementation was present at inspection time.
+- No pre-existing application source, UI, database schema, or service implementation was present at inspection time. Initial code and UI scaffolding are now being established on the M1 feature branch.
 - The UI screenshot discussed in chat is not part of the repository and could not be inspected as source code.
 
 ## Current milestone
@@ -29,7 +29,7 @@ Not yet implemented:
 - Authentication, tenant isolation, RBAC/ABAC and policy engine.
 - Human approval workflow.
 - Real cloud/Kubernetes connectors and execution adapters.
-- Frontend application and original nine-navigation UI.
+- Next.js control-plane shell with the fixed nine navigation areas; business modules are still placeholders and are not connected to live APIs.
 - Integration/e2e tests against a running Temporal service.
 - Production-grade Temporal persistence and deployment configuration.
 

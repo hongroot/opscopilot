@@ -6,6 +6,8 @@
 
 - Go HTTP API
 - Temporal Workflow + Worker
+- PostgreSQL task projection and append-only task event history
+- Task list/query APIs backed by PostgreSQL
 - Durable task submit/query/cancel API
 - Next.js control-plane shell with the fixed nine business navigation areas
 - Docker Compose development topology
@@ -21,7 +23,7 @@
 
 ## Run locally
 
-Start Temporal and the Go API/worker:
+Start PostgreSQL, Temporal, the Go API and worker:
 
 ```bash
 docker compose up --build
@@ -38,7 +40,8 @@ npm run dev
 Open:
 
 - Web UI: http://localhost:3000
-- API health: http://localhost:8080/healthz
+- API health: http://localhost:8080/healthz (checks PostgreSQL)
+- Task list: http://localhost:8080/api/v1/tasks?limit=25&offset=0
 - Temporal UI: http://localhost:8088
 
 Create a task:
@@ -87,5 +90,7 @@ npm run build
 - [Changelog](CHANGELOG.md)
 
 ## Important
+
+The Compose topology uses a local-development PostgreSQL password (`opscopilot_dev`) and Temporal's development server. Replace development credentials before any shared environment. The task database stores task metadata and an append-only event timeline; it does not yet provide tenant isolation or user identity binding.
 
 The Compose topology uses Temporal's development server and is not production deployment architecture. Before exposing the API outside a trusted development network, implement OIDC authentication, tenant isolation, RBAC/ABAC, rate limiting, durable audit storage, secrets management, and production Temporal persistence.

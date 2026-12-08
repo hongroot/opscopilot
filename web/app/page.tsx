@@ -58,6 +58,7 @@ export default function HomePage() {
             return (
               <div key={item.label}>
                 <button className={`nav-item ${selected ? "active" : ""}`} onClick={() => {
+                  if (item.label === "云端任务中心") { window.location.href = "/tasks"; return; }
                   if (item.children) setExpanded(!expanded);
                   setActive(item.children ? (active === "集群管理" ? item.label : "集群管理") : item.label);
                 }}>

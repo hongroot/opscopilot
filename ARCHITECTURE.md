@@ -2,6 +2,8 @@
 
 ## Current implementation slice (M1)
 
+The Next.js web shell is under `web/`. It establishes the fixed nine-area navigation, global context selectors, enterprise layout and explicit empty/unconnected states. It currently does not display fabricated infrastructure metrics and is not yet connected to the Go API.
+
 ```
 Client
   |

@@ -20,6 +20,7 @@ Implemented in branch `feat/m1-durable-task-foundation`:
 - Go HTTP API bootstrap.
 - Temporal workflow and worker bootstrap.
 - Task submission, state query, cancellation, and paginated list endpoints.
+- Next.js task center connected through same-origin server API routes; create/list/cancel and automatic status refresh.
 - PostgreSQL task projection with migration-managed schema and append-only task event history.
 - Worker activity updates task lifecycle state in PostgreSQL; API reads persisted state after workflow completion.
 - Rejects credential-like task parameter keys to keep secrets out of workflow payloads.

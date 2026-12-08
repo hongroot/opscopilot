@@ -24,23 +24,16 @@
 
 ## Run locally
 
-Start PostgreSQL, Temporal, the Go API and worker:
+Start PostgreSQL, Temporal, the Go API, worker and Next.js UI together:
 
 ```bash
 docker compose up --build
 ```
 
-Start the web app in another terminal (the server-side proxy defaults to `http://127.0.0.1:8080`; set `OPSCOPILOT_API_URL` to override):
-
-```bash
-cd web
-npm install
-npm run dev
-```
 
 Open:
 
-- Web UI: http://localhost:3000
+- Web UI and live task center: http://localhost:3000
 - API health: http://localhost:8080/healthz (checks PostgreSQL)
 - Task list: http://localhost:8080/api/v1/tasks?limit=25&offset=0
 - Temporal UI: http://localhost:8088
@@ -67,7 +60,7 @@ curl -X POST http://localhost:8080/api/v1/tasks/<task-id>/cancel
 
 Supported task types: `diagnostic`, `recommendation`, `change`. The `change` type is only accepted into the durable workflow at this stage; no change is executed.
 
-The Go CI pipeline provisions PostgreSQL 16 and runs the persistence lifecycle integration test when `DATABASE_URL` is set.
+The Go CI pipeline provisions PostgreSQL 16 and runs the persistence lifecycle integration test when `DATABASE_URL` is set. The workflow test suite verifies that Temporal runs the task workflow and that the safe-blocked result is persisted by the registered activity. The Compose stack also builds and runs the web UI and proxies `/api/v1/*` to the Go API.
 
 ## Development checks
 

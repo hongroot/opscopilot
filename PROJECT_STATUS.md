@@ -33,14 +33,15 @@ Not yet implemented:
 - Human approval workflow.
 - Real cloud/Kubernetes connectors and execution adapters.
 - Next.js control-plane shell with the fixed nine navigation areas; business modules are still placeholders and are not connected to live APIs.
-- Integration/e2e tests against a running Temporal service.
+- Temporal-backed end-to-end workflow integration test.
 - Production-grade Temporal persistence and deployment configuration.
 
 ## Verification
 
 - GitHub Actions Go CI passed: dependency resolution, `go test ./...`, and `go build ./cmd/opscopilot`.
 - GitHub Actions Web CI passed: `npm install`, `npm run typecheck`, and `npm run build` for the initial web shell.
-- Docker Compose runtime was not launched in this execution environment; end-to-end Temporal runtime verification remains pending.
+- PostgreSQL task persistence integration test is configured to run in GitHub Actions against PostgreSQL 16.
+- Docker Compose + Temporal end-to-end workflow runtime verification remains pending.
 
 ## Truth labels
 

@@ -20,6 +20,7 @@
 - [x] Go API bootstrap and task endpoints implemented.
 - [x] Temporal workflow and worker registration implemented.
 - [x] Safe behavior: no infrastructure action without connector/policy/approval.
+- [x] Initial Next.js shell with fixed nine-navigation structure and non-fabricated empty states.
 - [x] Docker Compose development topology and CI workflow added.
 - [ ] Go dependency resolution, test and build verified.
 - [ ] Temporal-backed integration test verified.

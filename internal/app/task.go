@@ -156,7 +156,7 @@ func (h *HTTPHandler) routes() {
 }
 
 func (h *HTTPHandler) health(w http.ResponseWriter, r *http.Request) {
-	if _, err := h.repository.ListTasks(r.Context(), 1, 0); err != nil {
+	if _, _, err := h.repository.ListTasks(r.Context(), 1, 0); err != nil {
 		writeError(w, http.StatusServiceUnavailable, "database_unavailable", "task persistence is unavailable")
 		return
 	}

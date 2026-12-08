@@ -10,6 +10,7 @@
 - Task list/query APIs backed by PostgreSQL
 - Durable task submit/query/cancel API
 - Next.js control-plane shell with the fixed nine business navigation areas
+- Task center connected to PostgreSQL-backed APIs for task creation, listing, cancellation and status polling
 - Docker Compose development topology
 - GitHub Actions Go and Web CI (Go CI provisions PostgreSQL 16 for repository integration tests)
 
@@ -29,7 +30,7 @@ Start PostgreSQL, Temporal, the Go API and worker:
 docker compose up --build
 ```
 
-Start the web app in another terminal:
+Start the web app in another terminal (the server-side proxy defaults to `http://127.0.0.1:8080`; set `OPSCOPILOT_API_URL` to override):
 
 ```bash
 cd web

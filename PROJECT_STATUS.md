@@ -20,7 +20,9 @@ Implemented in branch `feat/m1-durable-task-foundation`:
 - Go HTTP API bootstrap.
 - Temporal workflow and worker bootstrap.
 - Task submission, state query, cancellation, and paginated list endpoints.
-- Next.js task center connected through same-origin server API routes; create/list/cancel and automatic status refresh.
+- Next.js task center connected through a same-origin API rewrite; create/list/cancel and five-second status refresh.
+- Cancellation handling persists a terminal `cancelled` state using a disconnected Temporal context.
+- Nested credential-like parameter keys and oversized task parameter payloads are rejected.
 - PostgreSQL task projection with migration-managed schema and append-only task event history.
 - Worker activity updates task lifecycle state in PostgreSQL; API reads persisted state after workflow completion.
 - Rejects credential-like task parameter keys to keep secrets out of workflow payloads.
@@ -34,7 +36,7 @@ Not yet implemented:
 - Human approval workflow.
 - Real cloud/Kubernetes connectors and execution adapters.
 - Next.js control-plane shell with the fixed nine navigation areas; task center is API-connected, while the other infrastructure/AI modules remain placeholders.
-- Temporal-backed end-to-end workflow integration test.
+- Temporal in-process workflow test suite verifies registered activity execution and PostgreSQL projection updates; real Temporal server restart/recovery test remains pending.
 - Production-grade Temporal persistence and deployment configuration.
 
 ## Verification
@@ -42,7 +44,7 @@ Not yet implemented:
 - GitHub Actions Go CI passed: dependency resolution, `go test ./...`, and `go build ./cmd/opscopilot`.
 - GitHub Actions Web CI passed: `npm install`, `npm run typecheck`, and `npm run build` for the initial web shell.
 - PostgreSQL task persistence integration test is configured to run in GitHub Actions against PostgreSQL 16.
-- Docker Compose + Temporal end-to-end workflow runtime verification remains pending.
+- Docker Compose stack includes PostgreSQL, pinned Temporal dev server, Go API, Worker and Next.js web. The actual multi-container runtime/restart verification remains pending.
 
 ## Truth labels
 

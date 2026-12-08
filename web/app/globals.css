@@ -128,3 +128,26 @@ th { text-align: left; color: #607177; background: #f7f9f9; font-size: 10px; fon
 .task-safety-note { display: flex; align-items: flex-start; gap: 9px; padding: 12px 14px; border: 1px solid #eee5d3; border-radius: 7px; color: #8e7953; background: #fbf8f0; font-size: 10px; line-height: 1.6; }
 .task-safety-note svg { flex: 0 0 auto; }
 @media (max-width: 700px) { .task-form { grid-template-columns: 1fr; } .task-form > label:first-child, .task-description { grid-column: 1; grid-row: auto; } .task-form-foot { align-items: flex-start; flex-direction: column; } }
+
+
+/* M1 live task center */
+.task-page { max-width: 1500px; margin: 0 auto; padding: 32px; }
+.task-page-header { display:flex; align-items:flex-start; justify-content:space-between; gap:20px; margin-bottom:24px; }
+.task-page-header h1 { margin:6px 0 8px; font-size:26px; color:#1c3036; }
+.task-page-header p { margin:0; color:#7b898f; font-size:12px; }
+.task-back { display:inline-flex; align-items:center; gap:6px; margin-bottom:18px; color:#39796c; text-decoration:none; font-size:11px; }
+.task-create { align-items:center; }
+.task-description { flex:1; min-width:220px; height:35px; border:1px solid #dce4e5; border-radius:7px; padding:0 11px; font-size:11px; outline-color:#167766; }
+.task-error { margin:12px 18px; padding:10px 12px; color:#9b3e38; background:#fff0ee; border:1px solid #f2d5d1; border-radius:6px; font-size:11px; }
+.task-table-wrap { padding:0 18px; overflow-x:auto; min-height:220px; }
+.task-table { min-width:850px; }
+.task-table td { padding:13px 10px; border-bottom:1px solid #edf0f0; font-size:11px; color:#526269; vertical-align:top; }
+.task-table td small { display:block; max-width:430px; margin-top:5px; color:#9a7770; line-height:1.5; }
+.task-id { font-family:ui-monospace,monospace; color:#71858a!important; }
+.task-state { display:inline-flex; padding:4px 8px; border-radius:12px; font-size:10px; white-space:nowrap; background:#edf1f1; color:#6f7d81; }
+.state-blocked { color:#956b2c; background:#fbf3e3; }
+.state-failed { color:#a13e38; background:#fff0ee; }
+.state-running { color:#236b5c; background:#e6f3ef; }
+.state-completed { color:#236b5c; background:#e6f3ef; }
+.text-action { border:0; background:transparent; color:#a34b43; font-size:11px; }
+@media(max-width:700px) { .task-page { padding:20px 14px; } .task-page-header { flex-direction:column; } .task-create { align-items:stretch; } .task-create .filter-select,.task-create .task-description,.task-create .button { width:100%; } }

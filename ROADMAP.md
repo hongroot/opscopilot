@@ -22,7 +22,7 @@
 - [x] Safe behavior: no infrastructure action without connector/policy/approval.
 - [x] Initial Next.js shell with fixed nine-navigation structure and non-fabricated empty states.
 - [x] Docker Compose development topology and CI workflow added.
-- [ ] Go dependency resolution, test and build verified.
+- [x] Go dependency resolution, test and build verified by GitHub Actions.
 - [ ] Temporal-backed integration test verified.
 - [ ] Durable task projection and audit storage implemented.
 - [ ] Authentication, authorization and tenant isolation implemented.

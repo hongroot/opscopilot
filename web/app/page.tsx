@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import {
-  Activity, Bot, Boxes, ChartNoAxesCombined, CheckCircle2, ChevronDown,
+  Activity, Bot, Boxes, BarChart3, ChevronDown,
   ChevronRight, CircleHelp, Cloud, Cpu, Database, Globe2, LayoutDashboard,
-  ListTodo, Network, Plus, RefreshCw, Search, Server, ShieldCheck,
+  ListTodo, Plus, RefreshCw, Search, Server, ShieldCheck,
   ShieldHalf, Workflow, Zap
 } from "lucide-react";
 
@@ -16,7 +16,7 @@ const navigation = [
   { label: "AI GPU 与调度中心", icon: Cpu, group: "infra" },
   { label: "可观测与诊断中心", icon: Activity, group: "ops" },
   { label: "项目与域名可用性中心", icon: Globe2, group: "ops" },
-  { label: "成本与容量治理中心", icon: ChartNoAxesCombined, group: "ops" },
+  { label: "成本与容量治理中心", icon: BarChart3, group: "ops" },
   { label: "智能 Agent 工作台", icon: Bot, group: "ai" },
   { label: "统一网关与安全治理中心", icon: ShieldCheck, group: "ai" },
 ];

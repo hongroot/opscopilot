@@ -23,6 +23,8 @@ Implemented in branch `feat/m1-durable-task-foundation`:
 - Next.js task center connected through a same-origin API rewrite; create/list/cancel and five-second status refresh.
 - Cancellation handling persists a terminal `cancelled` state using a disconnected Temporal context.
 - Nested credential-like parameter keys and oversized task parameter payloads are rejected.
+- Strict JSON decoding rejects trailing JSON values; malformed pagination is rejected rather than silently defaulted.
+- API responses set `nosniff`, `no-store`, `no-referrer`, and frame-denial headers.
 - PostgreSQL task projection with migration-managed schema and append-only task event history.
 - Worker activity updates task lifecycle state in PostgreSQL; API reads persisted state after workflow completion.
 - Rejects credential-like task parameter keys to keep secrets out of workflow payloads.
@@ -42,9 +44,10 @@ Not yet implemented:
 ## Verification
 
 - GitHub Actions Go CI passed: dependency resolution, `go test ./...`, and `go build ./cmd/opscopilot`.
-- GitHub Actions Web CI passed: `npm install`, `npm run typecheck`, and `npm run build` for the initial web shell.
+- GitHub Actions Web CI passed for the task-center implementation and production build.
+- Go CI and Compose E2E for the latest API hardening changes are running; do not treat them as passed until completed.
 - PostgreSQL task persistence integration test is configured to run in GitHub Actions against PostgreSQL 16.
-- Docker Compose stack includes PostgreSQL, pinned Temporal dev server, Go API, Worker and Next.js web. The actual multi-container runtime/restart verification remains pending.
+- Docker Compose stack includes PostgreSQL, Temporal development server, Go API, Worker and Next.js web. The actual multi-container runtime/restart verification remains pending.
 
 ## Truth labels
 
@@ -55,7 +58,7 @@ Not yet implemented:
 
 ## Next actions
 
-1. Compile and test against the pinned Go/Temporal SDK.
+1. Finish Go CI and Compose E2E; fix any failures and rerun.
 2. Add authentication-bound tenant identity and audit attribution.
 3. Add authentication and tenant boundary before exposing the API beyond a trusted development network.
 4. Add approval/policy lifecycle before any production write execution.

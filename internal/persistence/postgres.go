@@ -31,9 +31,37 @@ func OpenPostgres(ctx context.Context, dsn string) (*Postgres, error) {
 func (p *Postgres) Close() error { return p.db.Close() }
 
 func (p *Postgres) migrate(ctx context.Context) error {
-	body, err := migrationFS.ReadFile("migrations/001_tasks.sql")
-	if err != nil { return err }
-	if _, err := p.db.ExecContext(ctx, string(body)); err != nil { return fmt.Errorf("apply task migration: %w", err) }
+	// API and worker start concurrently and share this database. Serialize schema
+	// changes across processes; CREATE TABLE IF NOT EXISTS alone is not race-safe
+	// in PostgreSQL because concurrent catalog type creation can still collide.
+	tx, err := p.db.BeginTx(ctx, nil)
+	if err != nil { return fmt.Errorf("begin schema migration: %w", err) }
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(731904221)`); err != nil {
+		return fmt.Errorf("lock schema migrations: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
+		version BIGINT PRIMARY KEY,
+		applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+	)`); err != nil {
+		return fmt.Errorf("create schema migration ledger: %w", err)
+	}
+	var applied bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=$1)`, 1).Scan(&applied); err != nil {
+		return fmt.Errorf("check task migration version: %w", err)
+	}
+	if !applied {
+		body, err := migrationFS.ReadFile("migrations/001_tasks.sql")
+		if err != nil { return err }
+		if _, err := tx.ExecContext(ctx, string(body)); err != nil {
+			return fmt.Errorf("apply task migration: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version) VALUES($1)`, 1); err != nil {
+			return fmt.Errorf("record task migration: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil { return fmt.Errorf("commit schema migration: %w", err) }
 	return nil
 }
 

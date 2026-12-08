@@ -23,7 +23,7 @@
 - [x] Initial Next.js shell with fixed nine-navigation structure and non-fabricated empty states.
 - [x] Docker Compose development topology and CI workflow added.
 - [x] Go dependency resolution, test and build verified by GitHub Actions.
-- [ ] Temporal-backed integration test verified.
+- [ ] Temporal-backed integration test verified (PostgreSQL persistence integration test is covered separately in CI).
 - [x] PostgreSQL durable task projection and append-only task event history implemented.
 - [ ] Audit identity, tenant scope and tamper-evident audit retention implemented.
 - [ ] Authentication, authorization and tenant isolation implemented.

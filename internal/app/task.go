@@ -79,6 +79,14 @@ func ValidateTaskRequest(req TaskRequest) error {
 	if len(req.Parameters) > 100 {
 		return errors.New("parameters must contain 100 keys or fewer")
 	}
+	for key := range req.Parameters {
+		normalized := strings.ToLower(strings.ReplaceAll(strings.ReplaceAll(key, "-", "_"), " ", "_"))
+		for _, forbidden := range []string{"password", "passwd", "token", "secret", "credential", "kubeconfig", "private_key", "access_key"} {
+			if strings.Contains(normalized, forbidden) {
+				return fmt.Errorf("parameter key %q is not allowed; credentials and secrets must use a dedicated secret manager", key)
+			}
+		}
+	}
 	return nil
 }
 
@@ -95,11 +103,11 @@ func TaskWorkflow(ctx workflow.Context, input TaskInput) (TaskState, error) {
 		RetryPolicy: &temporal.RetryPolicy{InitialInterval: time.Second, BackoffCoefficient: 2, MaximumInterval: 10 * time.Second, MaximumAttempts: 3},
 	})
 	var result TaskExecutionResult
-	if err := workflow.ExecuteActivity(ctx, "TaskActivities.ProcessTask", input).Get(ctx, &result); err != nil {
+	if err := workflow.ExecuteActivity(ctx, "ProcessTask", input).Get(ctx, &result); err != nil {
 		state.Status = TaskStatusFailed
 		state.Message = "Task activity failed; inspect workflow history for details"
 		state.UpdatedAt = workflow.Now(ctx)
-		_ = workflow.ExecuteActivity(ctx, "TaskActivities.MarkFailed", state).Get(ctx, nil)
+		_ = workflow.ExecuteActivity(ctx, "MarkFailed", state).Get(ctx, nil)
 		return state, err
 	}
 	state.Status, state.Message, state.UpdatedAt = result.Status, result.Message, workflow.Now(ctx)
@@ -209,8 +217,13 @@ func (h *HTTPHandler) cancelTask(w http.ResponseWriter, r *http.Request) {
 	if _, err := h.repository.GetTask(r.Context(), id); errors.Is(err, ErrTaskNotFound) {
 		writeError(w, http.StatusNotFound, "task_not_found", "task was not found"); return
 	} else if err != nil { writeError(w, http.StatusServiceUnavailable, "task_state_unavailable", "could not load task"); return }
+	state, _ := h.repository.GetTask(r.Context(), id)
 	if err := h.temporal.CancelWorkflow(r.Context(), "opscopilot-task-"+id, ""); err != nil {
 		writeError(w, http.StatusConflict, "cancel_failed", "task could not be cancelled; it may already be closed"); return
+	}
+	state.Status, state.UpdatedAt = TaskStatusCancelRequested, time.Now().UTC()
+	if err := h.repository.UpdateTask(r.Context(), state, "task.cancellation_requested"); err != nil {
+		h.logger.Printf("record cancellation request failed: task_id=%s error=%v", id, err)
 	}
 	writeJSON(w, http.StatusAccepted, map[string]string{"task_id":id, "status":TaskStatusCancelRequested})
 }

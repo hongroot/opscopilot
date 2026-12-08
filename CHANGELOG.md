@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Next.js task center integrated with the durable task API via same-origin server routes; supports task submission, listing, cancellation requests and 5-second refresh.
 - Next.js control-plane shell with fixed navigation, global context bar, cluster empty state and honest disconnected module states.
 - Initial M1 Go API and Temporal durable task workflow scaffold.
 - Task create, query and cancellation endpoints.

@@ -13,6 +13,8 @@ func TestValidateTaskRequest(t *testing.T) {
 		{name: "change accepted but not executed", req: TaskRequest{Type: "change", Description: "Scale deployment"}},
 		{name: "missing description", req: TaskRequest{Type: "diagnostic"}, wantErr: true},
 		{name: "unsupported type", req: TaskRequest{Type: "shell", Description: "run arbitrary shell"}, wantErr: true},
+		{name: "secret parameter rejected", req: TaskRequest{Type: "diagnostic", Description: "inspect", Parameters: map[string]any{"api_token": "do-not-accept"}}, wantErr: true},
+		
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,6 +24,7 @@ const (
 	TaskStatusBlocked  = "blocked"
 	TaskStatusFailed   = "failed"
 	TaskStatusCancelRequested = "cancellation_requested"
+	TaskStatusCancelled = "cancelled"
 	TaskWorkflowName   = "TaskWorkflow"
 	TaskStateQueryName = "task_state"
 )
@@ -79,13 +82,26 @@ func ValidateTaskRequest(req TaskRequest) error {
 	if len(req.Parameters) > 100 {
 		return errors.New("parameters must contain 100 keys or fewer")
 	}
-	for key := range req.Parameters {
-		normalized := strings.ToLower(strings.ReplaceAll(strings.ReplaceAll(key, "-", "_"), " ", "_"))
-		for _, forbidden := range []string{"password", "passwd", "token", "secret", "credential", "kubeconfig", "private_key", "access_key"} {
-			if strings.Contains(normalized, forbidden) {
-				return fmt.Errorf("parameter key %q is not allowed; credentials and secrets must use a dedicated secret manager", key)
-			}
+	if len(req.Parameters) > 0 {
+		encoded, err := json.Marshal(req.Parameters)
+		if err != nil { return fmt.Errorf("parameters must be valid JSON: %w", err) }
+		if len(encoded) > 64*1024 { return errors.New("parameters must be 64 KiB or fewer") }
+		if err := rejectSecretKeys(req.Parameters, "parameters"); err != nil { return err }
+	}
+	return nil
+}
+
+func rejectSecretKeys(value any, path string) error {
+	forbidden := []string{"password", "passwd", "token", "secret", "credential", "kubeconfig", "private_key", "access_key"}
+	switch v := value.(type) {
+	case map[string]any:
+		for key, child := range v {
+			normalized := strings.ToLower(strings.ReplaceAll(strings.ReplaceAll(key, "-", "_"), " ", "_"))
+			for _, word := range forbidden { if strings.Contains(normalized, word) { return fmt.Errorf("%s.%s is not allowed; credentials and secrets must use a dedicated secret manager", path, key) } }
+			if err := rejectSecretKeys(child, path+"."+key); err != nil { return err }
 		}
+	case []any:
+		for i, child := range v { if err := rejectSecretKeys(child, fmt.Sprintf("%s[%d]", path, i)); err != nil { return err } }
 	}
 	return nil
 }
@@ -104,9 +120,17 @@ func TaskWorkflow(ctx workflow.Context, input TaskInput) (TaskState, error) {
 	})
 	var result TaskExecutionResult
 	if err := workflow.ExecuteActivity(ctx, "ProcessTask", input).Get(ctx, &result); err != nil {
+		state.UpdatedAt = workflow.Now(ctx)
+		if temporal.IsCanceledError(err) {
+			state.Status = TaskStatusCancelled
+			state.Message = "Task was cancelled before its activity completed"
+			disconnected, _ := workflow.NewDisconnectedContext(ctx)
+			disconnected = workflow.WithActivityOptions(disconnected, workflow.ActivityOptions{StartToCloseTimeout: 15 * time.Second})
+			_ = workflow.ExecuteActivity(disconnected, "MarkCancelled", state).Get(disconnected, nil)
+			return state, nil
+		}
 		state.Status = TaskStatusFailed
 		state.Message = "Task activity failed; inspect workflow history for details"
-		state.UpdatedAt = workflow.Now(ctx)
 		_ = workflow.ExecuteActivity(ctx, "MarkFailed", state).Get(ctx, nil)
 		return state, err
 	}
@@ -131,6 +155,10 @@ func (a *TaskActivities) ProcessTask(ctx context.Context, input TaskInput) (Task
 
 func (a *TaskActivities) MarkFailed(ctx context.Context, state TaskState) error {
 	return a.Repository.UpdateTask(ctx, state, "task.failed")
+}
+
+func (a *TaskActivities) MarkCancelled(ctx context.Context, state TaskState) error {
+	return a.Repository.UpdateTask(ctx, state, "task.cancelled")
 }
 
 type HTTPHandler struct {
@@ -214,10 +242,9 @@ func (h *HTTPHandler) getTask(w http.ResponseWriter, r *http.Request) {
 func (h *HTTPHandler) cancelTask(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" { writeError(w, http.StatusBadRequest, "invalid_task_id", "task id is required"); return }
-	if _, err := h.repository.GetTask(r.Context(), id); errors.Is(err, ErrTaskNotFound) {
-		writeError(w, http.StatusNotFound, "task_not_found", "task was not found"); return
-	} else if err != nil { writeError(w, http.StatusServiceUnavailable, "task_state_unavailable", "could not load task"); return }
-	state, _ := h.repository.GetTask(r.Context(), id)
+	state, err := h.repository.GetTask(r.Context(), id)
+	if errors.Is(err, ErrTaskNotFound) { writeError(w, http.StatusNotFound, "task_not_found", "task was not found"); return }
+	if err != nil { writeError(w, http.StatusServiceUnavailable, "task_state_unavailable", "could not load task"); return }
 	if err := h.temporal.CancelWorkflow(r.Context(), "opscopilot-task-"+id, ""); err != nil {
 		writeError(w, http.StatusConflict, "cancel_failed", "task could not be cancelled; it may already be closed"); return
 	}
@@ -228,7 +255,11 @@ func (h *HTTPHandler) cancelTask(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, map[string]string{"task_id":id, "status":TaskStatusCancelRequested})
 }
 
-func newTaskID() string { return fmt.Sprintf("%d", time.Now().UTC().UnixNano()) }
+func newTaskID() string {
+	var raw [16]byte
+	if _, err := rand.Read(raw[:]); err != nil { return fmt.Sprintf("%d", time.Now().UTC().UnixNano()) }
+	return hex.EncodeToString(raw[:])
+}
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8"); w.WriteHeader(status); _ = json.NewEncoder(w).Encode(value)

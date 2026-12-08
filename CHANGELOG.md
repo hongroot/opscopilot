@@ -8,7 +8,8 @@
 - Task create, query and cancellation endpoints.
 - Safe blocked state when no approved infrastructure connector is configured.
 - Docker Compose development topology.
-- Go CI workflow and unit tests.
+- Go CI workflow with PostgreSQL 16-backed persistence integration test.
+- Paginated task-list API and PostgreSQL readiness check.
 - Initial project status, architecture and roadmap documents.
 
 ### Security

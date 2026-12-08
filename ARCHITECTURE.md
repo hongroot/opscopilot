@@ -13,7 +13,7 @@ Go HTTP API
   |  GET  /api/v1/tasks/{id}
   |  POST /api/v1/tasks/{id}/cancel
   v
-PostgreSQL task projection + task_events audit timeline
+PostgreSQL task projection + append-only task event timeline
   ^                 |
   |                 v
 Go HTTP API <--- Temporal Workflow Service

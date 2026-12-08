@@ -1,0 +1,48 @@
+# OPS AGENT 4.0 — Architecture
+
+## Current implementation slice (M1)
+
+```
+Client
+  |
+  v
+Go HTTP API
+  |  POST /api/v1/tasks
+  |  GET  /api/v1/tasks/{id}
+  |  POST /api/v1/tasks/{id}/cancel
+  v
+Temporal Workflow Service
+  |
+  v
+opscopilot-tasks queue
+  |
+  v
+Go Temporal Worker
+  |
+  v
+Safe task activity (blocked until an approved connector is configured)
+```
+
+Temporal is the durable workflow authority for this initial slice. The API does not execute infrastructure commands. The M1 activity intentionally returns a blocked state with an explicit explanation because cloud connectors, policy checks, approval, and executor isolation have not yet been implemented.
+
+## Target architecture
+
+- Web: Next.js / React / TypeScript / PWA.
+- API/control plane: Go REST API, WebSocket/SSE.
+- Agent runtime: Python / LangGraph.
+- Durable workflows: Temporal.
+- Data: PostgreSQL, Redis, pgvector, OpenSearch.
+- Telemetry: Prometheus, Thanos/Mimir, Grafana, Loki, Tempo, OpenTelemetry.
+- Infrastructure adapters: cloud APIs, Kubernetes, GPU/DCGM, CSI/storage, Volcano.
+- Trust boundary: OIDC, RBAC/ABAC, Vault/KMS, mTLS, policy engine, approval, sandboxed execution.
+- Agent connectivity: MCP Gateway and A2A Federation.
+- Memory and evolution: four-tier memory, compression, signed Skill Registry, evaluation and controlled promotion.
+
+## Security invariants
+
+1. No arbitrary shell or Kubernetes write endpoint is exposed.
+2. No cloud credential is accepted in task payloads.
+3. Task descriptions and parameters are untrusted input.
+4. A2A delegation must never expand the caller's permissions.
+5. Production writes require policy authorization, approval/explicit policy, isolated identity, audit and post-execution verification.
+6. A sandbox is not a substitute for production IAM/RBAC or network boundaries.

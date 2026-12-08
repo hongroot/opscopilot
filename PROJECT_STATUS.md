@@ -1,0 +1,49 @@
+# OPS AGENT 4.0 — Project Status
+
+Last updated: 2026-12-09
+
+## Repository baseline
+
+- Repository: hongroot/opscopilot
+- Default branch: main
+- Initial repository inspection found only README.md and MASTER_DEVELOPMENT_PROMPT.md.
+- No pre-existing application source, UI, database schema, or service implementation was present at inspection time.
+- The UI screenshot discussed in chat is not part of the repository and could not be inspected as source code.
+
+## Current milestone
+
+### M1 — Unified task foundation and durable execution
+
+Status: IN_PROGRESS
+
+Implemented in branch `feat/m1-durable-task-foundation`:
+- Go HTTP API bootstrap.
+- Temporal workflow and worker bootstrap.
+- Task submission, state query, and cancellation endpoints.
+- Input validation and explicit safe-blocked behavior when no infrastructure connector/executor exists.
+- Docker Compose development topology.
+- Go CI workflow and basic unit tests.
+
+Not yet implemented:
+- Persistent relational task projection/audit store.
+- Authentication, tenant isolation, RBAC/ABAC and policy engine.
+- Human approval workflow.
+- Real cloud/Kubernetes connectors and execution adapters.
+- Frontend application and original nine-navigation UI.
+- Integration/e2e tests against a running Temporal service.
+- Production-grade Temporal persistence and deployment configuration.
+
+## Truth labels
+
+- REAL: Go API and Temporal integration code exists in this branch; runtime verification is pending.
+- DISCONNECTED: No cloud/Kubernetes connector credentials or endpoints are configured.
+- TODO: Items listed above as not yet implemented.
+- SIMULATED: None intentionally presented as live infrastructure data.
+
+## Next actions
+
+1. Compile and test against the pinned Go/Temporal SDK.
+2. Add durable task metadata and audit persistence.
+3. Add authentication and tenant boundary before exposing the API beyond a trusted development network.
+4. Add approval/policy lifecycle before any production write execution.
+5. Build the frontend shell only after repository UI requirements are confirmed.

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -172,7 +173,7 @@ type HTTPHandler struct {
 func NewHTTPHandler(tc client.Client, taskQueue string, logger *log.Logger, repository TaskRepository) http.Handler {
 	h := &HTTPHandler{temporal: tc, taskQueue: taskQueue, logger: logger, repository: repository, mux: http.NewServeMux()}
 	h.routes()
-	return h.mux
+	return securityHeaders(h.mux)
 }
 
 func (h *HTTPHandler) routes() {
@@ -197,7 +198,11 @@ func (h *HTTPHandler) createTask(w http.ResponseWriter, r *http.Request) {
 	decoder.DisallowUnknownFields()
 	var req TaskRequest
 	if err := decoder.Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_json", err.Error()); return
+		writeError(w, http.StatusBadRequest, "invalid_json", "request body must contain one valid JSON object"); return
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "invalid_json", "request body must contain exactly one JSON value"); return
 	}
 	if err := ValidateTaskRequest(req); err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "invalid_task", err.Error()); return
@@ -219,9 +224,17 @@ func (h *HTTPHandler) createTask(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *HTTPHandler) listTasks(w http.ResponseWriter, r *http.Request) {
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
-	if limit == 0 { limit = 25 }
+	limit := 25
+	offset := 0
+	var parseErr error
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		limit, parseErr = strconv.Atoi(raw)
+		if parseErr != nil { writeError(w, http.StatusBadRequest, "invalid_pagination", "limit must be an integer"); return }
+	}
+	if raw := r.URL.Query().Get("offset"); raw != "" {
+		offset, parseErr = strconv.Atoi(raw)
+		if parseErr != nil { writeError(w, http.StatusBadRequest, "invalid_pagination", "offset must be an integer"); return }
+	}
 	if limit < 1 || limit > 100 || offset < 0 {
 		writeError(w, http.StatusBadRequest, "invalid_pagination", "limit must be 1..100 and offset must be non-negative"); return
 	}
@@ -265,3 +278,13 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8"); w.WriteHeader(status); _ = json.NewEncoder(w).Encode(value)
 }
 func writeError(w http.ResponseWriter, status int, code, message string) { writeJSON(w, status, map[string]string{"error":code, "message":message}) }
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("X-Frame-Options", "DENY")
+		next.ServeHTTP(w, r)
+	})
+}

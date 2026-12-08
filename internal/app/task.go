@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ const (
 	TaskStatusRunning  = "running"
 	TaskStatusBlocked  = "blocked"
 	TaskStatusFailed   = "failed"
+	TaskStatusCancelRequested = "cancellation_requested"
 	TaskWorkflowName   = "TaskWorkflow"
 	TaskStateQueryName = "task_state"
 )
@@ -53,6 +55,13 @@ type TaskExecutionResult struct {
 	Message string `json:"message"`
 }
 
+type TaskRepository interface {
+	CreateTask(context.Context, TaskInput) error
+	UpdateTask(context.Context, TaskState, string) error
+	GetTask(context.Context, string) (TaskState, error)
+	ListTasks(context.Context, int, int) ([]TaskState, int, error)
+}
+
 func ValidateTaskRequest(req TaskRequest) error {
 	req.Type = strings.TrimSpace(req.Type)
 	req.Description = strings.TrimSpace(req.Description)
@@ -67,69 +76,65 @@ func ValidateTaskRequest(req TaskRequest) error {
 	if len(req.Description) > 4000 {
 		return errors.New("description must be 4000 characters or fewer")
 	}
+	if len(req.Parameters) > 100 {
+		return errors.New("parameters must contain 100 keys or fewer")
+	}
 	return nil
 }
 
-// TaskWorkflow is the durable lifecycle boundary. Infrastructure actions are
-// deliberately not executed in M1; they require separately implemented,
-// policy-controlled connectors and an approval workflow.
 func TaskWorkflow(ctx workflow.Context, input TaskInput) (TaskState, error) {
-	now := input.CreatedAt
-	state := TaskState{
-		ID: input.ID, Type: input.Type, Status: TaskStatusQueued,
-		Description: input.Description, CreatedAt: input.CreatedAt, UpdatedAt: now,
-	}
-	if err := workflow.SetQueryHandler(ctx, TaskStateQueryName, func() (TaskState, error) {
-		return state, nil
-	}); err != nil {
+	state := TaskState{ID: input.ID, Type: input.Type, Status: TaskStatusQueued, Description: input.Description, CreatedAt: input.CreatedAt, UpdatedAt: input.CreatedAt}
+	if err := workflow.SetQueryHandler(ctx, TaskStateQueryName, func() (TaskState, error) { return state, nil }); err != nil {
 		return TaskState{}, err
 	}
 	state.Status = TaskStatusRunning
 	state.UpdatedAt = workflow.Now(ctx)
 
-	var result TaskExecutionResult
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: 30 * time.Second,
-		RetryPolicy: &temporal.RetryPolicy{
-			InitialInterval:  time.Second,
-			BackoffCoefficient: 2,
-			MaximumInterval:  10 * time.Second,
-			MaximumAttempts:  3,
-		},
+		RetryPolicy: &temporal.RetryPolicy{InitialInterval: time.Second, BackoffCoefficient: 2, MaximumInterval: 10 * time.Second, MaximumAttempts: 3},
 	})
-	if err := workflow.ExecuteActivity(ctx, ProcessTaskActivity, input).Get(ctx, &result); err != nil {
+	var result TaskExecutionResult
+	if err := workflow.ExecuteActivity(ctx, "TaskActivities.ProcessTask", input).Get(ctx, &result); err != nil {
 		state.Status = TaskStatusFailed
 		state.Message = "Task activity failed; inspect workflow history for details"
 		state.UpdatedAt = workflow.Now(ctx)
+		_ = workflow.ExecuteActivity(ctx, "TaskActivities.MarkFailed", state).Get(ctx, nil)
 		return state, err
 	}
-	state.Status = result.Status
-	state.Message = result.Message
-	state.UpdatedAt = workflow.Now(ctx)
+	state.Status, state.Message, state.UpdatedAt = result.Status, result.Message, workflow.Now(ctx)
 	return state, nil
 }
 
-// ProcessTaskActivity is intentionally a safe M1 placeholder. It proves the
-// durable worker path without pretending that a cloud connector is configured.
-func ProcessTaskActivity(_ context.Context, input TaskInput) (TaskExecutionResult, error) {
-	if strings.TrimSpace(input.ID) == "" {
-		return TaskExecutionResult{}, errors.New("task id is required")
-	}
-	return TaskExecutionResult{
-		Status:  TaskStatusBlocked,
+type TaskActivities struct { Repository TaskRepository }
+
+func (a *TaskActivities) ProcessTask(ctx context.Context, input TaskInput) (TaskExecutionResult, error) {
+	now := time.Now().UTC()
+	state := TaskState{ID: input.ID, Type: input.Type, Status: TaskStatusRunning, Description: input.Description, CreatedAt: input.CreatedAt, UpdatedAt: now}
+	if err := a.Repository.UpdateTask(ctx, state, "task.running"); err != nil { return TaskExecutionResult{}, err }
+	result := TaskExecutionResult{
+		Status: TaskStatusBlocked,
 		Message: "Task was durably accepted, but no infrastructure connector or approved executor is configured. No infrastructure change was performed.",
-	}, nil
+	}
+	state.Status, state.Message, state.UpdatedAt = result.Status, result.Message, time.Now().UTC()
+	if err := a.Repository.UpdateTask(ctx, state, "task.blocked"); err != nil { return TaskExecutionResult{}, err }
+	return result, nil
+}
+
+func (a *TaskActivities) MarkFailed(ctx context.Context, state TaskState) error {
+	return a.Repository.UpdateTask(ctx, state, "task.failed")
 }
 
 type HTTPHandler struct {
 	temporal client.Client
 	taskQueue string
-	logger   *log.Logger
-	mux      *http.ServeMux
+	logger *log.Logger
+	repository TaskRepository
+	mux *http.ServeMux
 }
 
-func NewHTTPHandler(tc client.Client, taskQueue string, logger *log.Logger) http.Handler {
-	h := &HTTPHandler{temporal: tc, taskQueue: taskQueue, logger: logger, mux: http.NewServeMux()}
+func NewHTTPHandler(tc client.Client, taskQueue string, logger *log.Logger, repository TaskRepository) http.Handler {
+	h := &HTTPHandler{temporal: tc, taskQueue: taskQueue, logger: logger, repository: repository, mux: http.NewServeMux()}
 	h.routes()
 	return h.mux
 }
@@ -137,12 +142,17 @@ func NewHTTPHandler(tc client.Client, taskQueue string, logger *log.Logger) http
 func (h *HTTPHandler) routes() {
 	h.mux.HandleFunc("GET /healthz", h.health)
 	h.mux.HandleFunc("POST /api/v1/tasks", h.createTask)
+	h.mux.HandleFunc("GET /api/v1/tasks", h.listTasks)
 	h.mux.HandleFunc("GET /api/v1/tasks/{id}", h.getTask)
 	h.mux.HandleFunc("POST /api/v1/tasks/{id}/cancel", h.cancelTask)
 }
 
-func (h *HTTPHandler) health(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "opscopilot-api"})
+func (h *HTTPHandler) health(w http.ResponseWriter, r *http.Request) {
+	if _, err := h.repository.ListTasks(r.Context(), 1, 0); err != nil {
+		writeError(w, http.StatusServiceUnavailable, "database_unavailable", "task persistence is unavailable")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "opscopilot-api", "database": "ok"})
 }
 
 func (h *HTTPHandler) createTask(w http.ResponseWriter, r *http.Request) {
@@ -151,71 +161,63 @@ func (h *HTTPHandler) createTask(w http.ResponseWriter, r *http.Request) {
 	decoder.DisallowUnknownFields()
 	var req TaskRequest
 	if err := decoder.Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
-		return
+		writeError(w, http.StatusBadRequest, "invalid_json", err.Error()); return
 	}
 	if err := ValidateTaskRequest(req); err != nil {
-		writeError(w, http.StatusUnprocessableEntity, "invalid_task", err.Error())
-		return
+		writeError(w, http.StatusUnprocessableEntity, "invalid_task", err.Error()); return
 	}
 	id := newTaskID()
-	input := TaskInput{
-		ID: id, Type: strings.TrimSpace(req.Type), Description: strings.TrimSpace(req.Description),
-		Parameters: req.Parameters, CreatedAt: time.Now().UTC(),
+	input := TaskInput{ID:id, Type:strings.TrimSpace(req.Type), Description:strings.TrimSpace(req.Description), Parameters:req.Parameters, CreatedAt:time.Now().UTC()}
+	if err := h.repository.CreateTask(r.Context(), input); err != nil {
+		h.logger.Printf("persist task failed: task_id=%s error=%v", id, err)
+		writeError(w, http.StatusServiceUnavailable, "task_persistence_failed", "could not persist task"); return
 	}
-	_, err := h.temporal.ExecuteWorkflow(r.Context(), client.StartWorkflowOptions{
-		ID: "opscopilot-task-" + id, TaskQueue: h.taskQueue,
-	}, TaskWorkflow, input)
+	_, err := h.temporal.ExecuteWorkflow(r.Context(), client.StartWorkflowOptions{ID:"opscopilot-task-"+id, TaskQueue:h.taskQueue}, TaskWorkflow, input)
 	if err != nil {
+		state := TaskState{ID:id, Type:input.Type, Status:TaskStatusFailed, Description:input.Description, Message:"Temporal workflow could not be started", CreatedAt:input.CreatedAt, UpdatedAt:time.Now().UTC()}
+		_ = h.repository.UpdateTask(context.Background(), state, "task.start_failed")
 		h.logger.Printf("start task failed: task_id=%s error=%v", id, err)
-		writeError(w, http.StatusServiceUnavailable, "workflow_unavailable", "could not start durable task; retry after checking Temporal connectivity")
-		return
+		writeError(w, http.StatusServiceUnavailable, "workflow_unavailable", "task was recorded but the durable workflow could not start"); return
 	}
-	writeJSON(w, http.StatusAccepted, map[string]any{"task": input, "workflow_id": "opscopilot-task-" + id, "status": TaskStatusQueued})
+	writeJSON(w, http.StatusAccepted, map[string]any{"task":input, "workflow_id":"opscopilot-task-"+id, "status":TaskStatusQueued})
+}
+
+func (h *HTTPHandler) listTasks(w http.ResponseWriter, r *http.Request) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	if limit == 0 { limit = 25 }
+	if limit < 1 || limit > 100 || offset < 0 {
+		writeError(w, http.StatusBadRequest, "invalid_pagination", "limit must be 1..100 and offset must be non-negative"); return
+	}
+	tasks, total, err := h.repository.ListTasks(r.Context(), limit, offset)
+	if err != nil { writeError(w, http.StatusServiceUnavailable, "task_list_unavailable", "could not load tasks"); return }
+	writeJSON(w, http.StatusOK, map[string]any{"tasks":tasks, "total":total, "limit":limit, "offset":offset})
 }
 
 func (h *HTTPHandler) getTask(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if id == "" {
-		writeError(w, http.StatusBadRequest, "invalid_task_id", "task id is required")
-		return
-	}
-	query, err := h.temporal.QueryWorkflow(r.Context(), "opscopilot-task-"+id, "", TaskStateQueryName)
-	if err != nil {
-		writeError(w, http.StatusNotFound, "task_not_found", "task was not found or its workflow has not started")
-		return
-	}
-	var state TaskState
-	if err := query.Get(&state); err != nil {
-		writeError(w, http.StatusServiceUnavailable, "task_state_unavailable", "task state is not available yet")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"task": state})
+	if id == "" { writeError(w, http.StatusBadRequest, "invalid_task_id", "task id is required"); return }
+	state, err := h.repository.GetTask(r.Context(), id)
+	if errors.Is(err, ErrTaskNotFound) { writeError(w, http.StatusNotFound, "task_not_found", "task was not found"); return }
+	if err != nil { writeError(w, http.StatusServiceUnavailable, "task_state_unavailable", "could not load task state"); return }
+	writeJSON(w, http.StatusOK, map[string]any{"task":state})
 }
 
 func (h *HTTPHandler) cancelTask(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if id == "" {
-		writeError(w, http.StatusBadRequest, "invalid_task_id", "task id is required")
-		return
-	}
+	if id == "" { writeError(w, http.StatusBadRequest, "invalid_task_id", "task id is required"); return }
+	if _, err := h.repository.GetTask(r.Context(), id); errors.Is(err, ErrTaskNotFound) {
+		writeError(w, http.StatusNotFound, "task_not_found", "task was not found"); return
+	} else if err != nil { writeError(w, http.StatusServiceUnavailable, "task_state_unavailable", "could not load task"); return }
 	if err := h.temporal.CancelWorkflow(r.Context(), "opscopilot-task-"+id, ""); err != nil {
-		writeError(w, http.StatusConflict, "cancel_failed", "task could not be cancelled; it may already be closed")
-		return
+		writeError(w, http.StatusConflict, "cancel_failed", "task could not be cancelled; it may already be closed"); return
 	}
-	writeJSON(w, http.StatusAccepted, map[string]string{"task_id": id, "status": "cancellation_requested"})
+	writeJSON(w, http.StatusAccepted, map[string]string{"task_id":id, "status":TaskStatusCancelRequested})
 }
 
-func newTaskID() string {
-	return fmt.Sprintf("%d", time.Now().UTC().UnixNano())
-}
+func newTaskID() string { return fmt.Sprintf("%d", time.Now().UTC().UnixNano()) }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8"); w.WriteHeader(status); _ = json.NewEncoder(w).Encode(value)
 }
-
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	writeJSON(w, status, map[string]string{"error": code, "message": message})
-}
+func writeError(w http.ResponseWriter, status int, code, message string) { writeJSON(w, status, map[string]string{"error":code, "message":message}) }

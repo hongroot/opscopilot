@@ -1,4 +1,20 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: opscopilot
+      POSTGRES_USER: opscopilot
+      POSTGRES_PASSWORD: opscopilot_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U opscopilot -d opscopilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   temporal:
     image: temporalio/temporal:latest
     command: server start-dev --ip 0.0.0.0 --ui-port 8088
@@ -13,23 +29,28 @@ services:
 
   api:
     build: .
-    command: []
-    environment:
+    environment: &app-env
       TEMPORAL_ADDRESS: temporal:7233
       TEMPORAL_TASK_QUEUE: opscopilot-tasks
+      DATABASE_URL: postgres://opscopilot:opscopilot_dev@postgres:5432/opscopilot?sslmode=disable
       HTTP_ADDR: :8080
     ports:
       - "8080:8080"
     depends_on:
+      postgres:
+        condition: service_healthy
       temporal:
         condition: service_started
 
   worker:
     build: .
     entrypoint: ["/opscopilot", "worker"]
-    environment:
-      TEMPORAL_ADDRESS: temporal:7233
-      TEMPORAL_TASK_QUEUE: opscopilot-tasks
+    environment: *app-env
     depends_on:
+      postgres:
+        condition: service_healthy
       temporal:
         condition: service_started
+
+volumes:
+  postgres-data:

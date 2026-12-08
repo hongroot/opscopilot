@@ -2,7 +2,7 @@
 
 ## Current implementation slice (M1)
 
-The Next.js web shell is under `web/`. It establishes the fixed nine-area navigation, global context selectors, enterprise layout and explicit empty/unconnected states. It currently does not display fabricated infrastructure metrics and is not yet connected to the Go API.
+The Next.js web shell is under `web/`. It establishes the fixed nine-area navigation, global context selectors, enterprise layout and explicit empty/unconnected states. The 云端任务中心 is connected to the Go task API through a same-origin Next.js rewrite; it supports task creation, listing, status polling and cancellation. Infrastructure modules remain disconnected until real connectors are configured.
 
 ```
 Client

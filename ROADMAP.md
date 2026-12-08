@@ -24,7 +24,8 @@
 - [x] Docker Compose development topology and CI workflow added.
 - [x] Go dependency resolution, test and build verified by GitHub Actions.
 - [ ] Temporal-backed integration test verified.
-- [ ] Durable task projection and audit storage implemented.
+- [x] PostgreSQL durable task projection and append-only task event history implemented.
+- [ ] Audit identity, tenant scope and tamper-evident audit retention implemented.
 - [ ] Authentication, authorization and tenant isolation implemented.
 - [ ] Approval and policy lifecycle implemented.
 - [ ] Runtime deployment verified.

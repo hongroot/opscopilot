@@ -11,7 +11,11 @@
 - Docker Compose development topology.
 - Go CI workflow with PostgreSQL 16-backed persistence integration test.
 - Paginated task-list API and PostgreSQL readiness check.
+- PostgreSQL schema migration ledger protected by a transaction-scoped advisory lock to serialize concurrent API/worker startup migrations.
 - Initial project status, architecture and roadmap documents.
+
+### Reliability
+- Added a PostgreSQL integration test that starts four repository instances concurrently to exercise migration serialization.
 
 ### Security
 - No infrastructure commands are executed by the M1 activity.

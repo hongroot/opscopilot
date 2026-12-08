@@ -26,6 +26,7 @@ Implemented in branch `feat/m1-durable-task-foundation`:
 - Strict JSON decoding rejects trailing JSON values; malformed pagination is rejected rather than silently defaulted.
 - API responses set `nosniff`, `no-store`, `no-referrer`, and frame-denial headers.
 - PostgreSQL task projection with migration-managed schema and append-only task event history.
+- Schema migrations are serialized across API and worker startup using a PostgreSQL advisory transaction lock and a migration ledger.
 - Worker activity updates task lifecycle state in PostgreSQL; API reads persisted state after workflow completion.
 - Rejects credential-like task parameter keys to keep secrets out of workflow payloads.
 - Input validation and explicit safe-blocked behavior when no infrastructure connector/executor exists.
@@ -39,13 +40,15 @@ Not yet implemented:
 - Real cloud/Kubernetes connectors and execution adapters.
 - Next.js control-plane shell with the fixed nine navigation areas; task center is API-connected, while the other infrastructure/AI modules remain placeholders.
 - Temporal in-process workflow test suite verifies registered activity execution and PostgreSQL projection updates; real Temporal server restart/recovery test remains pending.
+- Compose E2E exposed a race where API and worker attempted the initial PostgreSQL DDL concurrently. Advisory-lock migration serialization and a four-starter concurrency integration test are now committed; E2E rerun is pending.
 - Production-grade Temporal persistence and deployment configuration.
 
 ## Verification
 
 - GitHub Actions Go CI passed: dependency resolution, `go test ./...`, and `go build ./cmd/opscopilot`.
 - GitHub Actions Web CI passed for the task-center implementation and production build.
-- Go CI and Compose E2E for the latest API hardening changes are running; do not treat them as passed until completed.
+- Go CI and Web CI passed on commit `0ca3dbd`.
+- Compose E2E on `0ca3dbd` failed during simultaneous API/worker database initialization; the failure is understood and a migration-lock fix is committed on top. New CI verification is pending.
 - PostgreSQL task persistence integration test is configured to run in GitHub Actions against PostgreSQL 16.
 - Docker Compose stack includes PostgreSQL, Temporal development server, Go API, Worker and Next.js web. The actual multi-container runtime/restart verification remains pending.
 
@@ -58,7 +61,7 @@ Not yet implemented:
 
 ## Next actions
 
-1. Finish Go CI and Compose E2E; fix any failures and rerun.
+1. Verify the concurrent migration-lock fix with Go CI and Compose E2E.
 2. Add authentication-bound tenant identity and audit attribution.
 3. Add authentication and tenant boundary before exposing the API beyond a trusted development network.
 4. Add approval/policy lifecycle before any production write execution.

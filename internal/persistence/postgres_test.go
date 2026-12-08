@@ -34,3 +34,23 @@ func TestPostgresTaskLifecycle(t *testing.T) {
 	for _, item := range items { if item.ID == id { found = true } }
 	if !found { t.Fatalf("new task %q not present in task list",id) }
 }
+
+func TestConcurrentStartupMigrations(t *testing.T) {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" { t.Skip("DATABASE_URL is not set; PostgreSQL integration test skipped") }
+
+	const starters = 4
+	errs := make(chan error, starters)
+	for i := 0; i < starters; i++ {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			repo, err := OpenPostgres(ctx, dsn)
+			if err != nil { errs <- err; return }
+			errs <- repo.Close()
+		}()
+	}
+	for i := 0; i < starters; i++ {
+		if err := <-errs; err != nil { t.Fatalf("concurrent OpenPostgres failed: %v", err) }
+	}
+}

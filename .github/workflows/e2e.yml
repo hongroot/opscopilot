@@ -26,11 +26,14 @@ jobs:
             sleep 2
           done
           curl -fsS http://localhost:8080/healthz
+          # Prove Temporal accepts durable work while no worker is polling the queue.
+          docker compose stop worker
           response=$(curl -fsS http://localhost:8080/api/v1/tasks \
             -H 'Content-Type: application/json' \
             -d '{"type":"diagnostic","description":"CI end-to-end task lifecycle check"}')
           task_id=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["task"]["id"])' <<< "$response")
           test -n "$task_id"
+          docker compose start worker
           status=""
           for attempt in $(seq 1 30); do
             task=$(curl -fsS "http://localhost:8080/api/v1/tasks/$task_id")
@@ -48,7 +51,7 @@ jobs:
           persisted_status=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["task"]["status"])' <<< "$persisted")
           test "$persisted_status" = "blocked"
           curl -fsS http://localhost:3000/tasks >/dev/null
-          echo "E2E passed: task=$task_id status=$persisted_status persisted_after_api_restart=true"
+          echo "E2E passed: task=$task_id status=$persisted_status worker_recovered_after_queue_pause=true persisted_after_api_restart=true"
       - name: Collect service logs on failure
         if: failure()
         run: docker compose logs --no-color

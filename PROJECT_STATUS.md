@@ -33,7 +33,7 @@ Not yet implemented:
 - Authentication, tenant isolation, RBAC/ABAC and policy engine.
 - Human approval workflow.
 - Real cloud/Kubernetes connectors and execution adapters.
-- Next.js control-plane shell with the fixed nine navigation areas; business modules are still placeholders and are not connected to live APIs.
+- Next.js control-plane shell with the fixed nine navigation areas; task center is API-connected, while the other infrastructure/AI modules remain placeholders.
 - Temporal-backed end-to-end workflow integration test.
 - Production-grade Temporal persistence and deployment configuration.
 
@@ -57,4 +57,4 @@ Not yet implemented:
 2. Add authentication-bound tenant identity and audit attribution.
 3. Add authentication and tenant boundary before exposing the API beyond a trusted development network.
 4. Add approval/policy lifecycle before any production write execution.
-5. Connect the task center UI to the persisted task API.
+5. Implement OIDC authentication, request identity propagation and tenant-scoped repository access.

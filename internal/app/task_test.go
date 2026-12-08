@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,4 +45,24 @@ func TestTaskWorkflowPersistsSafeBlockedResult(t *testing.T) {
 	if result.Status!=TaskStatusBlocked { t.Fatalf("status=%q, want %q",result.Status,TaskStatusBlocked) }
 	if len(repo.states)!=2 || repo.states[0].Status!=TaskStatusRunning || repo.states[1].Status!=TaskStatusBlocked { t.Fatalf("unexpected persisted lifecycle: %#v",repo.states) }
 	if len(repo.events)!=2 || repo.events[0]!="task.running" || repo.events[1]!="task.blocked" { t.Fatalf("unexpected event history: %#v",repo.events) }
+}
+
+func TestTaskAPIRejectsMalformedPaginationAndSetsSecurityHeaders(t *testing.T) {
+	repo := &memoryTaskRepository{}
+	handler := NewHTTPHandler(nil, "queue", nil, repo)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/tasks?limit=abc", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest { t.Fatalf("status=%d, want 400", rec.Code) }
+	if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" { t.Fatalf("X-Content-Type-Options=%q", got) }
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" { t.Fatalf("Cache-Control=%q", got) }
+}
+
+func TestTaskAPIRejectsTrailingJSON(t *testing.T) {
+	repo := &memoryTaskRepository{}
+	handler := NewHTTPHandler(nil, "queue", nil, repo)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/tasks", strings.NewReader(`{"type":"diagnostic","description":"inspect"} {"type":"change"}`))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest { t.Fatalf("status=%d, want 400", rec.Code) }
 }

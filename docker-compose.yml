@@ -16,7 +16,7 @@ services:
       retries: 20
 
   temporal:
-    image: temporalio/temporal:latest
+    image: temporalio/temporal:1.25.2
     command: server start-dev --ip 0.0.0.0 --ui-port 8088
     ports:
       - "7233:7233"
@@ -40,7 +40,7 @@ services:
       postgres:
         condition: service_healthy
       temporal:
-        condition: service_started
+        condition: service_healthy
 
   web:
     build:

@@ -13,9 +13,12 @@ Go HTTP API
   |  GET  /api/v1/tasks/{id}
   |  POST /api/v1/tasks/{id}/cancel
   v
-Temporal Workflow Service
-  |
-  v
+PostgreSQL task projection + task_events audit timeline
+  ^                 |
+  |                 v
+Go HTTP API <--- Temporal Workflow Service
+                    |
+                    v
 opscopilot-tasks queue
   |
   v

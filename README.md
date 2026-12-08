@@ -24,7 +24,7 @@
 
 ## Run locally
 
-Start PostgreSQL, Temporal, the Go API, worker and Next.js UI together:
+Start PostgreSQL, Temporal, the Go API, Worker and Next.js UI together:
 
 ```bash
 docker compose up --build

@@ -19,13 +19,16 @@ Status: IN_PROGRESS
 Implemented in branch `feat/m1-durable-task-foundation`:
 - Go HTTP API bootstrap.
 - Temporal workflow and worker bootstrap.
-- Task submission, state query, and cancellation endpoints.
+- Task submission, state query, cancellation, and paginated list endpoints.
+- PostgreSQL task projection with migration-managed schema and append-only task event history.
+- Worker activity updates task lifecycle state in PostgreSQL; API reads persisted state after workflow completion.
+- Rejects credential-like task parameter keys to keep secrets out of workflow payloads.
 - Input validation and explicit safe-blocked behavior when no infrastructure connector/executor exists.
 - Docker Compose development topology.
 - Go CI workflow and basic unit tests.
 
 Not yet implemented:
-- Persistent relational task projection/audit store.
+- Authentication-bound audit identity, tenant isolation and tamper-evident audit retention.
 - Authentication, tenant isolation, RBAC/ABAC and policy engine.
 - Human approval workflow.
 - Real cloud/Kubernetes connectors and execution adapters.
@@ -49,7 +52,7 @@ Not yet implemented:
 ## Next actions
 
 1. Compile and test against the pinned Go/Temporal SDK.
-2. Add durable task metadata and audit persistence.
+2. Add authentication-bound tenant identity and audit attribution.
 3. Add authentication and tenant boundary before exposing the API beyond a trusted development network.
 4. Add approval/policy lifecycle before any production write execution.
-5. Build the frontend shell only after repository UI requirements are confirmed.
+5. Connect the task center UI to the persisted task API.

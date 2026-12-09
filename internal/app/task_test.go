@@ -13,11 +13,12 @@ import (
 	"github.com/hongroot/opscopilot/internal/auth"
 )
 
-type memoryTaskRepository struct { states []TaskState; events []string }
+type memoryTaskRepository struct { states []TaskState; events []string; audit []AuditEvent }
 func (m *memoryTaskRepository) CreateTask(context.Context, TaskInput) error { return nil }
 func (m *memoryTaskRepository) UpdateTask(_ context.Context, _ string, state TaskState, event string) error { m.states=append(m.states,state); m.events=append(m.events,event); return nil }
 func (m *memoryTaskRepository) GetTask(context.Context,string,string)(TaskState,error){ return TaskState{},ErrTaskNotFound }
 func (m *memoryTaskRepository) ListTasks(context.Context,string,int,int)([]TaskState,int,error){ return nil,0,nil }
+func (m *memoryTaskRepository) AppendAudit(_ context.Context,e AuditEvent) error { m.audit=append(m.audit,e); return nil }
 
 func TestValidateTaskRequest(t *testing.T) {
 	tests := []struct { name string; req TaskRequest; wantErr bool }{

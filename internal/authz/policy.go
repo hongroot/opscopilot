@@ -17,6 +17,9 @@ const (
 	ActionApprovalRequest  Action = "approval:request"
 	ActionApprovalRead     Action = "approval:read"
 	ActionApprovalDecide   Action = "approval:decide"
+	ActionPolicyRead       Action = "policy:read"
+	ActionPolicyWrite      Action = "policy:write"
+	ActionPolicyEvaluate   Action = "policy:evaluate"
 )
 
 var ErrForbidden = errors.New("permission denied")
@@ -25,7 +28,7 @@ var rolePermissions = map[string]map[Action]bool{
 	"developer":   {ActionHealthRead:true, ActionTaskCreate:true, ActionTaskRead:true, ActionTaskCancel:true},
 	"ops_viewer":  {ActionHealthRead:true, ActionTaskRead:true, ActionApprovalRead:true},
 	"ops_operator": {ActionHealthRead:true, ActionTaskRead:true, ActionTaskCreate:true, ActionTaskCancel:true, ActionApprovalRequest:true, ActionApprovalRead:true},
-	"ops_approver": {ActionHealthRead:true, ActionTaskRead:true, ActionApprovalRead:true, ActionApprovalDecide:true},
+	"ops_approver": {ActionHealthRead:true, ActionTaskRead:true, ActionApprovalRead:true, ActionApprovalDecide:true, ActionPolicyRead:true, ActionPolicyWrite:true, ActionPolicyEvaluate:true},
 	"ops_admin":   {ActionHealthRead:true, ActionTaskRead:true, ActionTaskCreate:true, ActionTaskCancel:true, ActionApprovalRequest:true, ActionApprovalRead:true, ActionApprovalDecide:true},
 }
 

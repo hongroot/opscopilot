@@ -21,11 +21,13 @@ type policySelectors struct {
 
 func (p *Postgres) CreatePolicy(ctx context.Context,rule policy.Rule) error {
 	if rule.ID==""||rule.TenantID==""||rule.CreatedBy==""{return errors.New("policy identity, tenant and creator are required")}
+	roles:=rule.SubjectRoles
+	if roles==nil { roles=[]string{} }
 	selectors,err:=json.Marshal(policySelectors{ProjectID:rule.ProjectID,Environment:rule.Environment,ClusterID:rule.ClusterID,ResourceKind:rule.ResourceKind,ResourceName:rule.ResourceName,RequiredLabels:rule.RequiredLabels})
 	if err!=nil{return err}
 	_,err=p.db.ExecContext(ctx,`INSERT INTO policy_rules(id,tenant_id,name,action,effect,priority,subject_roles,selectors,enabled,created_by,created_at)
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-		rule.ID,rule.TenantID,rule.Name,rule.Action,string(rule.Effect),rule.Priority,rule.SubjectRoles,selectors,rule.Enabled,rule.CreatedBy,time.Now().UTC())
+		rule.ID,rule.TenantID,rule.Name,rule.Action,string(rule.Effect),rule.Priority,roles,selectors,rule.Enabled,rule.CreatedBy,time.Now().UTC())
 	return err
 }
 

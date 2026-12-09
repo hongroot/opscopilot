@@ -23,11 +23,13 @@ func (p *Postgres) CreatePolicy(ctx context.Context,rule policy.Rule) error {
 	if rule.ID==""||rule.TenantID==""||rule.CreatedBy==""{return errors.New("policy identity, tenant and creator are required")}
 	roles:=rule.SubjectRoles
 	if roles==nil { roles=[]string{} }
+	rolesJSON,err:=json.Marshal(roles)
+	if err!=nil{return err}
 	selectors,err:=json.Marshal(policySelectors{ProjectID:rule.ProjectID,Environment:rule.Environment,ClusterID:rule.ClusterID,ResourceKind:rule.ResourceKind,ResourceName:rule.ResourceName,RequiredLabels:rule.RequiredLabels})
 	if err!=nil{return err}
 	_,err=p.db.ExecContext(ctx,`INSERT INTO policy_rules(id,tenant_id,name,action,effect,priority,subject_roles,selectors,enabled,created_by,created_at)
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-		rule.ID,rule.TenantID,rule.Name,rule.Action,string(rule.Effect),rule.Priority,roles,selectors,rule.Enabled,rule.CreatedBy,time.Now().UTC())
+		rule.ID,rule.TenantID,rule.Name,rule.Action,string(rule.Effect),rule.Priority,rolesJSON,selectors,rule.Enabled,rule.CreatedBy,time.Now().UTC())
 	return err
 }
 
@@ -40,9 +42,10 @@ func (p *Postgres) ListPolicies(ctx context.Context,tenantID string,includeDisab
 	if err!=nil{return nil,0,err};defer rows.Close()
 	items:=make([]policy.Rule,0)
 	for rows.Next(){
-		var rule policy.Rule;var effect string;var roles []string;var selectors []byte
-		if err:=rows.Scan(&rule.ID,&rule.TenantID,&rule.Name,&rule.Action,&effect,&rule.Priority,&roles,&selectors,&rule.Enabled,&rule.CreatedBy);err!=nil{return nil,0,err}
-		rule.Effect=policy.Effect(effect);rule.SubjectRoles=roles
+		var rule policy.Rule;var effect string;var rolesJSON []byte;var selectors []byte
+		if err:=rows.Scan(&rule.ID,&rule.TenantID,&rule.Name,&rule.Action,&effect,&rule.Priority,&rolesJSON,&selectors,&rule.Enabled,&rule.CreatedBy);err!=nil{return nil,0,err}
+		rule.Effect=policy.Effect(effect)
+		if err:=json.Unmarshal(rolesJSON,&rule.SubjectRoles);err!=nil{return nil,0,err}
 		var fields policySelectors
 		if err:=json.Unmarshal(selectors,&fields);err!=nil{return nil,0,err}
 		rule.ProjectID=fields.ProjectID;rule.Environment=fields.Environment;rule.ClusterID=fields.ClusterID;rule.ResourceKind=fields.ResourceKind;rule.ResourceName=fields.ResourceName;rule.RequiredLabels=fields.RequiredLabels

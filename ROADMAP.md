@@ -20,12 +20,18 @@
 - [x] Go API bootstrap and task endpoints implemented.
 - [x] Temporal workflow and worker registration implemented.
 - [x] Safe behavior: no infrastructure action without connector/policy/approval.
-- [x] Initial Next.js shell with fixed nine-navigation structure and non-fabricated empty states.
-- [x] Docker Compose development topology and CI workflow added.
-- [x] Go dependency resolution, test and build verified by GitHub Actions.
-- [x] Temporal workflow test verifies activity execution and task state projection; [ ] real Temporal server restart/recovery test.
+- [x] Next.js shell with fixed nine-navigation structure and honest disconnected states.
+- [x] Docker Compose development topology and CI workflows added.
+- [x] Go dependency resolution, tests and build verified by GitHub Actions.
 - [x] PostgreSQL durable task projection and append-only task event history implemented.
-- [ ] Audit identity, tenant scope and tamper-evident audit retention implemented.
-- [ ] Authentication, authorization and tenant isolation implemented.
-- [ ] Approval and policy lifecycle implemented.
-- [ ] Runtime deployment verified.
+- [x] Migration serialization and concurrent startup test implemented.
+- [x] Compose E2E verifies queued work resumes after worker outage, API restart, PostgreSQL persistence and task-center availability.
+- [ ] Real Temporal server process restart/recovery test.
+- [ ] Authentication, trusted identity propagation and tenant isolation.
+- [ ] RBAC/ABAC and tenant-scoped authorization.
+- [ ] Authentication-bound audit identity and tamper-evident audit retention.
+- [ ] Approval and policy lifecycle.
+- [ ] Production-grade runtime/deployment hardening.
+- [ ] Real read-only cloud/Kubernetes connector and end-to-end diagnostic verification.
+
+M1 remains IN_PROGRESS until the security and production-readiness criteria above are implemented and verified.

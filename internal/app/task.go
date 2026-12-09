@@ -192,6 +192,8 @@ func (h *HTTPHandler) routes() {
 	h.mux.HandleFunc("GET /api/v1/approvals", h.listApprovals)
 	h.mux.HandleFunc("POST /api/v1/approvals/{id}/decision", h.decideApproval)
 	h.mux.HandleFunc("POST /api/v1/approvals/{id}/revoke", h.revokeApproval)
+	h.mux.HandleFunc("GET /api/v1/audit/verify", h.verifyAudit)
+	h.mux.HandleFunc("GET /api/v1/audit/export", h.exportAudit)
 	h.mux.HandleFunc("GET /api/v1/policies", h.listPolicies)
 	h.mux.HandleFunc("POST /api/v1/policies", h.createPolicy)
 	h.mux.HandleFunc("POST /api/v1/policies/{id}/disable", h.disablePolicy)

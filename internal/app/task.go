@@ -268,7 +268,9 @@ func (h *HTTPHandler) getTask(w http.ResponseWriter, r *http.Request) {
 func (h *HTTPHandler) cancelTask(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" { writeError(w, http.StatusBadRequest, "invalid_task_id", "task id is required"); return }
-	state, err := h.repository.GetTask(r.Context(), id)
+	principal, ok := auth.FromContext(r.Context())
+	if !ok { writeError(w, http.StatusUnauthorized, "unauthorized", "authenticated tenant identity is required"); return }
+	state, err := h.repository.GetTask(r.Context(), principal.TenantID, id)
 	if errors.Is(err, ErrTaskNotFound) { writeError(w, http.StatusNotFound, "task_not_found", "task was not found"); return }
 	if err != nil { writeError(w, http.StatusServiceUnavailable, "task_state_unavailable", "could not load task"); return }
 	if err := h.temporal.CancelWorkflow(r.Context(), "opscopilot-task-"+id, ""); err != nil {

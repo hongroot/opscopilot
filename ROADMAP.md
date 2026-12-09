@@ -29,8 +29,9 @@
 - [x] Tenant-scoped ABAC rule matching for role, project, environment, cluster, resource kind/name and required labels; explicit deny precedence and default deny.
 - [ ] Execution-time enforcement using trusted inventory attributes and canonical plan/resource digest binding.
 - [x] Authentication-bound request audit identity, per-tenant SHA-256 hash chain and database append-only trigger.
-- [ ] Audit retention/export, external WORM archival and chain verification tooling.
-- [x] Change-task approval request/decision lifecycle with tenant scope, 30-minute expiry, independent approver role, self-approval prevention and immutable decision records; approval does not execute changes.
+- [x] Tenant-scoped audit export and streaming hash-chain verification; new events retain canonical payloads and legacy unverifiable rows are reported.
+- [ ] External WORM archival, retention policy, external trust anchors and key separation.
+- [x] Change-task approval request/decision lifecycle with tenant scope, 30-minute expiry, independent approver role, self-approval prevention, immutable task-intent digest binding and append-only admin revocation; approval does not execute changes.
 - [x] Tenant-scoped policy rule create/list/disable APIs with ops_admin-only governance and immutable policy records; advisory preview endpoint.
 - [x] Deterministic L0–L3 task risk classification; L3 requires trusted allowlist, verified rollback and verified single-resource scope and never enables execution.
 - [x] Bind two-person approval requests/decisions to an immutable SHA-256 task-intent digest; reject decisions when digest verification fails.
@@ -40,4 +41,4 @@
 - [ ] Production-grade runtime/deployment hardening.
 - [ ] Real read-only cloud/Kubernetes connector and end-to-end diagnostic verification.
 
-OIDC identity verification, tenant filtering and baseline RBAC are implemented as separate controls. M1 remains IN_PROGRESS until trusted execution-context policy enforcement, audit retention/export, approval revocation and execution-plan binding, Temporal server recovery, production hardening and a real read-only connector are implemented and verified.
+OIDC identity verification, tenant filtering and baseline RBAC are implemented as separate controls. M1 remains IN_PROGRESS until trusted execution-context policy enforcement, external WORM audit archival/retention, connector-resolved execution-plan binding, Temporal server recovery, production hardening and a real read-only connector are implemented and verified.

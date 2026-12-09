@@ -3,8 +3,6 @@ package persistence
 import (
 	"context"
 	"database/sql"
-	"crypto/sha256"
-	"encoding/hex"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -112,31 +110,22 @@ func (p *Postgres) ListTasks(ctx context.Context, tenantID string, limit, offset
 	return items,total,rows.Err()
 }
 
-func (p *Postgres) AppendAudit(ctx context.Context, event app.AuditEvent) error {
-	if event.TenantID=="" || event.ActorSubject=="" || event.Action=="" || event.Outcome=="" {
+func (p *Postgres) AppendAudit(ctx context.Context,event app.AuditEvent)error{
+	if event.TenantID==""||event.ActorSubject==""||event.Action==""||event.Outcome==""{
 		return errors.New("audit tenant, actor, action and outcome are required")
 	}
-	tx,err:=p.db.BeginTx(ctx,nil); if err!=nil{return err}; defer tx.Rollback()
+	tx,err:=p.db.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
 	if _,err=tx.ExecContext(ctx,`SELECT pg_advisory_xact_lock(hashtextextended($1, 731904221))`,event.TenantID);err!=nil{return err}
 	var previous string
 	err=tx.QueryRowContext(ctx,`SELECT event_hash FROM audit_events WHERE tenant_id=$1 ORDER BY id DESC LIMIT 1`,event.TenantID).Scan(&previous)
-	if err!=nil && !errors.Is(err,sql.ErrNoRows){return err}
+	if err!=nil&&!errors.Is(err,sql.ErrNoRows){return err}
 	event.PreviousHash=previous
 	if event.CreatedAt.IsZero(){event.CreatedAt=time.Now().UTC()}
-	canonical,err:=json.Marshal(struct{
-		TenantID string `json:"tenant_id"`
-		ActorSubject string `json:"actor_subject"`
-		Action string `json:"action"`
-		Outcome string `json:"outcome"`
-		HTTPStatus int `json:"http_status"`
-		ResourcePath string `json:"resource_path"`
-		PreviousHash string `json:"previous_hash"`
-		CreatedAt time.Time `json:"created_at"`
-	}{event.TenantID,event.ActorSubject,event.Action,event.Outcome,event.HTTPStatus,event.ResourcePath,event.PreviousHash,event.CreatedAt})
-	if err!=nil{return err}
-	sum:=sha256.Sum256(canonical); event.EventHash=hex.EncodeToString(sum[:])
-	_,err=tx.ExecContext(ctx,`INSERT INTO audit_events(tenant_id,actor_subject,action,outcome,http_status,resource_path,previous_hash,event_hash,created_at)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,event.TenantID,event.ActorSubject,event.Action,event.Outcome,event.HTTPStatus,event.ResourcePath,event.PreviousHash,event.EventHash,event.CreatedAt)
+	payload,err:=app.CanonicalAuditPayload(event);if err!=nil{return err}
+	event.EventHash,err=app.ComputeAuditEventHash(event);if err!=nil{return err}
+	_,err=tx.ExecContext(ctx,`INSERT INTO audit_events(tenant_id,actor_subject,action,outcome,http_status,resource_path,previous_hash,event_hash,created_at,canonical_payload)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+		event.TenantID,event.ActorSubject,event.Action,event.Outcome,event.HTTPStatus,event.ResourcePath,event.PreviousHash,event.EventHash,event.CreatedAt,payload)
 	if err!=nil{return err}
 	return tx.Commit()
 }

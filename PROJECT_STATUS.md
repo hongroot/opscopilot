@@ -39,7 +39,7 @@ Implemented in the current tenant-isolation slice:
 Not yet implemented:
 - Execution-time enforcement using trusted inventory attributes and canonical plan/resource digest binding; current ABAC evaluation endpoint is explicitly advisory-only.
 - Audit export, retention policy, external immutable/WORM archival and chain verification tooling.
-- General L0–L3 risk/policy engine and execution-time enforcement; a tenant-scoped ABAC rule engine and admin policy management APIs are implemented. Approval remains a separate two-person gate.
+- Deterministic L0–L3 task risk classifier is implemented; trusted inventory integration, execution-time policy enforcement and verified L3 allowlist registry remain incomplete.
 - Real cloud/Kubernetes connectors and isolated execution adapters.
 - Real Temporal server process restart/recovery test (current E2E verifies queued work resumes after worker outage, API restart and PostgreSQL persistence).
 - Production-grade Temporal persistence, secret management and deployment hardening.
@@ -55,11 +55,11 @@ Not yet implemented:
 - DEVELOPMENT ONLY: fixed local developer principal when AUTH_MODE=development.
 - DISCONNECTED: no cloud/Kubernetes connector credentials or endpoints are configured.
 - TODO: execution-time policy enforcement with trusted inventory, L0–L3 risk levels, canonical plan/resource digest binding, audit retention/export, external WORM archival, Temporal server recovery and real infrastructure adapters.
-- REAL: tenant-scoped change approval request/decision APIs with independent approver role, expiry and immutable decision records; approval does not execute changes.
+- REAL: tenant-scoped change approval APIs bind decisions to an immutable SHA-256 task-intent digest; independent approver role, expiry and L2 classification are enforced. Approval does not execute changes.
 - SIMULATED: no live infrastructure metrics or cloud state are presented as real.
 
 ## Next actions
-1. Bind policy evaluation to trusted inventory/resource attributes and canonical plan digests; implement L0–L3 risk evaluation and pre-execution revalidation.
+1. Bind policy evaluation to connector-verified inventory and canonical execution-plan digests; add L3 allowlist registry and pre-execution policy revalidation.
 2. Add audit retention/export, external WORM archival and independent hash-chain verification.
 3. Bind approval to a canonical plan/resource digest and revalidate policy immediately before execution; keep writes blocked until then.
 4. Verify Temporal server process restart/recovery and production persistence.

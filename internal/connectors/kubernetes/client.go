@@ -94,7 +94,7 @@ func (c *Connector) credentialPath(tenantID, ref string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0440 == 0 || info.Mode().Perm()&0137 != 0 {
 		return "", errors.New("Kubernetes credential bundle must be a regular file with owner-only permissions")
 	}
 	if info.Size() > 128*1024 {

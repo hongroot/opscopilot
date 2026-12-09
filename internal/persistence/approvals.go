@@ -28,7 +28,7 @@ func (p *Postgres) CreateApproval(ctx context.Context,a app.Approval) error {
 func (p *Postgres) GetApproval(ctx context.Context,tenantID,id string)(app.Approval,error){
 	var a app.Approval;var decided,revoked sql.NullTime
 	err:=p.db.QueryRowContext(ctx,`SELECT a.id,a.tenant_id,a.task_id,a.requester_subject,a.risk_level,a.risk_tier,a.plan_digest,a.rationale,
-		CASE WHEN r.approval_id IS NOT NULL THEN 'revoked' WHEN a.status='approved' AND a.expires_at<=now() THEN 'expired' ELSE a.status END,
+		CASE WHEN r.approval_id IS NOT NULL THEN 'revoked' WHEN a.status IN ('pending','approved') AND a.expires_at<=now() THEN 'expired' ELSE a.status END,
 		COALESCE(a.approver_subject,''),COALESCE(a.decision_reason,''),a.requested_at,a.expires_at,a.decided_at,
 		COALESCE(r.revoked_by_subject,''),COALESCE(r.reason,''),r.revoked_at
 		FROM task_approvals a LEFT JOIN approval_revocations r ON r.approval_id=a.id AND r.tenant_id=a.tenant_id
@@ -73,6 +73,7 @@ func (p *Postgres) DecideApproval(ctx context.Context,tenantID,id,approver,statu
 }
 
 func (p *Postgres) RevokeApproval(ctx context.Context,tenantID,id,actor,reason string,now time.Time)error{
+	if tenantID==""||id==""||actor==""||reason==""{return errors.New("tenant, approval, actor and reason are required")}
 	tx,err:=p.db.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
 	var status string;var expires time.Time
 	err=tx.QueryRowContext(ctx,`SELECT status,expires_at FROM task_approvals WHERE tenant_id=$1 AND id=$2 FOR UPDATE`,tenantID,id).Scan(&status,&expires)

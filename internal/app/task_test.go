@@ -21,7 +21,21 @@ func (m *memoryTaskRepository) UpdateTask(_ context.Context, _ string, state Tas
 func (m *memoryTaskRepository) GetTask(_ context.Context,tenant,id string)(TaskState,error){ if m.task.ID==id && m.task.TenantID==tenant{return m.task,nil}; return TaskState{},ErrTaskNotFound }
 func (m *memoryTaskRepository) ListTasks(context.Context,string,int,int)([]TaskState,int,error){ return nil,0,nil }
 func (m *memoryTaskRepository) GetTaskPlan(_ context.Context,tenant,id string)(TaskPlan,error){if m.taskPlan.TenantID==tenant&&m.taskPlan.TaskID==id{return m.taskPlan,nil};return TaskPlan{},ErrTaskNotFound}
-func (m *memoryTaskRepository) AppendAudit(_ context.Context,e AuditEvent) error { if m.auditErr!=nil{return m.auditErr}; m.audit=append(m.audit,e); return nil }
+func (m *memoryTaskRepository) AppendAudit(_ context.Context,e AuditEvent) error {
+	if m.auditErr!=nil{return m.auditErr}
+	e.ID=int64(len(m.audit)+1)
+	if len(m.audit)>0{e.PreviousHash=m.audit[len(m.audit)-1].EventHash}
+	if e.CreatedAt.IsZero(){e.CreatedAt=time.Now().UTC()}
+	e.CanonicalPayload,_=CanonicalAuditPayload(e)
+	e.EventHash,_=ComputeAuditEventHash(e)
+	m.audit=append(m.audit,e);return nil
+}
+func (m *memoryTaskRepository) ListAuditEvents(_ context.Context,tenant string,after int64,limit int)([]AuditEvent,error){
+	items:=[]AuditEvent{};for _,e:=range m.audit{if e.TenantID==tenant&&e.ID>after{items=append(items,e);if len(items)>=limit{break}}};return items,nil
+}
+func (m *memoryTaskRepository) VerifyAuditChain(_ context.Context,tenant string)(AuditVerification,error){
+	items:=[]AuditEvent{};for _,e:=range m.audit{if e.TenantID==tenant{items=append(items,e)}};return VerifyAuditChain(items),nil
+}
 func (m *memoryTaskRepository) CreateApproval(_ context.Context,a Approval) error {
 	if m.approvals==nil { m.approvals=map[string]Approval{} }
 	for _,existing:=range m.approvals { if existing.TenantID==a.TenantID && existing.TaskID==a.TaskID && existing.Status==ApprovalPending { return errors.New("pending approval exists") } }

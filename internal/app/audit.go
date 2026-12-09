@@ -34,6 +34,7 @@ type AuditVerification struct {
 	LegacyUnverifiableCount int64 `json:"legacy_unverifiable_count"`
 	EventCount int64 `json:"event_count"`
 	FirstInvalidID int64 `json:"first_invalid_id,omitempty"`
+	FirstUnverifiableID int64 `json:"first_unverifiable_id,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	FinalHash string `json:"final_hash,omitempty"`
 	VerifiedAt time.Time `json:"verified_at"`
@@ -108,7 +109,7 @@ func VerifyAuditChain(events []AuditEvent) AuditVerification {
 		if err != nil {
 			if errors.Is(err, ErrAuditCanonicalPayloadUnavailable) {
 				result.LegacyUnverifiableCount++
-				if result.FirstInvalidID == 0 { result.FirstInvalidID = event.ID }
+				if result.FirstUnverifiableID == 0 { result.FirstUnverifiableID = event.ID }
 			} else {
 				result.Valid=false;result.ChainLinked=false;result.FirstInvalidID=event.ID;result.Reason=err.Error();result.FinalHash=previous
 				return result

@@ -11,16 +11,16 @@
 - Docker Compose development topology and GitHub Actions workflows.
 - Paginated task-list API and PostgreSQL readiness check.
 - PostgreSQL schema migration ledger protected by a transaction-scoped advisory lock to serialize concurrent API/worker startup migrations.
-- Initial project status, architecture and roadmap documents.
+- OIDC middleware validates issuer, token signature and audience, then extracts subject, required tenant_id and roles.
+- Explicit development-only local identity mode; production OIDC mode requires issuer and audience.
 
 ### Reliability
-- Added PostgreSQL lifecycle integration coverage.
-- Added a four-starter concurrent repository initialization test for migration serialization.
-- Compose E2E now verifies a queued workflow resumes after worker outage, task persistence survives API restart, and the web task center remains available.
+- Added PostgreSQL lifecycle integration coverage and four-starter concurrent migration test.
+- Compose E2E verifies queued work resumes after worker outage, persistence survives API restart and task center remains available.
 
 ### Security
 - Strict JSON decoding, bounded request payloads, parameter limits and recursive credential-like parameter key rejection.
 - Baseline response security headers.
 - No infrastructure commands are executed by the M1 activity.
+- OIDC tenant claim extraction is implemented, but tenant-scoped database access and RBAC/ABAC are still pending; do not treat authentication as tenant isolation.
 - Arbitrary shell execution and credential submission are not exposed.
-- Authentication, tenant isolation, authorization and approval remain required before exposing the control plane or enabling production writes.

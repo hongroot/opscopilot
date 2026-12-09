@@ -21,8 +21,11 @@ CREATE INDEX IF NOT EXISTS idx_task_approvals_tenant_task
 CREATE UNIQUE INDEX IF NOT EXISTS idx_task_approvals_one_pending_per_task
   ON task_approvals(tenant_id, task_id) WHERE status = 'pending';
 
-CREATE OR REPLACE FUNCTION reject_task_approval_mutation() RETURNS trigger AS $$
+CREATE OR REPLACE FUNCTION protect_task_approval_ledger() RETURNS trigger AS $$
 BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'approval ledger rows cannot be deleted';
+    END IF;
     IF OLD.status <> 'pending' THEN
         RAISE EXCEPTION 'decided approvals are immutable';
     END IF;
@@ -37,5 +40,5 @@ END;
 $$ LANGUAGE plpgsql;
 DROP TRIGGER IF EXISTS task_approvals_immutable_identity ON task_approvals;
 CREATE TRIGGER task_approvals_immutable_identity
-BEFORE UPDATE ON task_approvals
-FOR EACH ROW EXECUTE FUNCTION reject_task_approval_mutation();
+BEFORE UPDATE OR DELETE ON task_approvals
+FOR EACH ROW EXECUTE FUNCTION protect_task_approval_ledger();

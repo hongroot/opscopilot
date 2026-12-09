@@ -14,6 +14,10 @@
 - OIDC middleware validates issuer, token signature and audience, then extracts subject, required tenant_id and roles.
 - Explicit development-only local identity mode; production OIDC mode requires issuer and audience.
 
+### Security
+- Add migration 002 to attach tenant ownership and creator subject to tasks and tenant IDs to task events; legacy rows are isolated under `legacy-unscoped`.
+- Require tenant scope for task create/list/get/cancel and workflow activity persistence; add cross-tenant isolation integration assertions.
+
 ### Reliability
 - Added PostgreSQL lifecycle integration coverage and four-starter concurrent migration test.
 - Compose E2E verifies queued work resumes after worker outage, persistence survives API restart and task center remains available.

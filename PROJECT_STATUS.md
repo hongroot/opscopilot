@@ -53,8 +53,8 @@ Not yet implemented:
 - SIMULATED: no live infrastructure metrics or cloud state are presented as real.
 
 ## Next actions
-1. Add tenant_id and subject ownership to task rows and event records with tenant-scoped repository methods.
-2. Enforce tenant-scoped access for task create/list/get/cancel and workflow activities.
-3. Add RBAC/ABAC and authentication-bound audit attribution.
-4. Add approval/policy lifecycle before any production write execution.
-5. Add real Temporal server restart/recovery and production persistence verification.
+1. Add RBAC/ABAC role-to-action policy and tenant-aware authorization tests.
+2. Add authentication-bound append-only audit attribution, integrity protection and retention.
+3. Add approval/policy lifecycle before any production write execution.
+4. Verify Temporal server process restart/recovery and production persistence.
+5. Add a real read-only cloud/Kubernetes connector with end-to-end diagnostic verification.

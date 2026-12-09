@@ -5,8 +5,7 @@ Last updated: 2026-12-09
 ## Repository baseline
 - Repository: hongroot/opscopilot
 - Default branch: main
-- Initial inspection found only README.md and MASTER_DEVELOPMENT_PROMPT.md; implementation is being built on the M1 feature branch.
-- The UI screenshot discussed in chat is not part of the repository and was not available as source code.
+- Implementation is being built on the M1 feature branch.
 
 ## Current milestone
 
@@ -23,35 +22,35 @@ Implemented on `feat/m1-durable-task-foundation`:
 - Strict JSON decoding, request-size and parameter limits, recursive credential-like key rejection, pagination validation and baseline security headers.
 - Safe blocked result when no approved connector/executor exists; no infrastructure mutation is performed.
 - Docker Compose development topology and CI workflows.
+- OIDC authentication middleware using issuer discovery, signature/issuer validation and audience verification via the OIDC verifier.
+- Required `tenant_id` claim extraction and subject/roles propagation into a request principal.
+- Explicit `AUTH_MODE=development` local identity for Compose only; unknown or unset modes fail closed. Production mode requires OIDC issuer and audience configuration.
 
 Not yet implemented:
-- Authentication and authentication-bound request identity.
-- Tenant isolation across task, workflow, event and API data.
-- RBAC/ABAC, policy engine and human approval lifecycle.
-- Tamper-evident audit identity, integrity and retention controls.
+- Tenant-scoped task, event, workflow and API persistence/query filters. OIDC tenant claim is extracted but is NOT yet an authorization boundary.
+- RBAC/ABAC enforcement and role-to-action policy.
+- Authentication-bound audit identity, tamper-evident integrity and retention controls.
+- Human approval lifecycle and policy engine.
 - Real cloud/Kubernetes connectors and isolated execution adapters.
-- Real Temporal server process restart/recovery test (the current E2E verifies a queued workflow resumes after worker outage, API restart and PostgreSQL persistence).
-- Production-grade Temporal persistence, secrets management and deployment hardening.
+- Real Temporal server process restart/recovery test (current E2E verifies queued work resumes after worker outage, API restart and PostgreSQL persistence).
+- Production-grade Temporal persistence, secret management and deployment hardening.
 - Infrastructure modules beyond the connected task center remain disconnected/placeholder states.
 
 ## Verification
-Latest verified commit: `6a79e612b01c019227f5a91f7f6777e554753550`.
-- Go CI: PASS — dependency resolution, Go tests and build.
-- Web CI: PASS — web checks and production build.
-- M1 Compose E2E: PASS — compose stack, queued task while worker is stopped, worker recovery, API restart, PostgreSQL persistence and task-center availability.
-- PostgreSQL integration tests include task lifecycle persistence and four concurrent repository starters exercising migration serialization.
-
-Earlier Compose E2E runs exposed a concurrent initial-DDL race. The advisory-lock migration fix is now verified by the passing Compose E2E run above.
+- Previous baseline commit `6a79e612`: Go CI, Web CI and Compose E2E passed.
+- OIDC implementation is under active CI verification; do not treat its current build/test runs as passed until their workflow conclusions are green.
+- Compose development mode is explicitly set in docker-compose.yml; it is not suitable for production exposure.
 
 ## Truth labels
-- REAL: API, Temporal integration, PostgreSQL persistence and task UI are implemented; the development Compose E2E is passing.
-- DISCONNECTED: No cloud/Kubernetes connector credentials or endpoints are configured.
-- TODO: Authentication, tenant authorization, approval, production audit and real infrastructure adapters.
-- SIMULATED: No live infrastructure metrics or cloud state are presented as real.
+- REAL: API, Temporal integration, PostgreSQL persistence, task UI and OIDC verification middleware code.
+- DEVELOPMENT ONLY: fixed local developer principal when AUTH_MODE=development.
+- DISCONNECTED: no cloud/Kubernetes connector credentials or endpoints are configured.
+- TODO: tenant enforcement, authorization, approval, production audit and real infrastructure adapters.
+- SIMULATED: no live infrastructure metrics or cloud state are presented as real.
 
 ## Next actions
-1. Implement verified identity propagation and tenant-scoped task persistence/API access.
-2. Add RBAC/ABAC and authentication-bound audit attribution.
-3. Add approval/policy lifecycle before any production write execution.
-4. Add real Temporal server restart/recovery and production persistence verification.
-5. Implement read-only Kubernetes/cloud connectors after the security boundary is in place.
+1. Add tenant_id and subject ownership to task rows and event records with tenant-scoped repository methods.
+2. Enforce tenant-scoped access for task create/list/get/cancel and workflow activities.
+3. Add RBAC/ABAC and authentication-bound audit attribution.
+4. Add approval/policy lifecycle before any production write execution.
+5. Add real Temporal server restart/recovery and production persistence verification.

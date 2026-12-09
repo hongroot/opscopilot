@@ -115,6 +115,15 @@ func TestApprovalPersistenceEnforcesTenantAndTwoPersonDecision(t *testing.T) {
 	var status string
 	if err:=repo.db.QueryRowContext(ctx,`SELECT status FROM task_approvals WHERE tenant_id=$1 AND id=$2`,tenant,a.ID).Scan(&status);err!=nil{t.Fatal(err)}
 	if status!=app.ApprovalApproved{t.Fatalf("persisted status=%q",status)}
+	if err:=repo.RevokeApproval(ctx,tenant,a.ID,"security-admin","emergency revocation",time.Now().UTC());err!=nil{t.Fatalf("revoke approval: %v",err)}
+	revoked,err:=repo.GetApproval(ctx,tenant,a.ID)
+	if err!=nil{t.Fatal(err)}
+	if revoked.Status!=app.ApprovalRevoked||revoked.RevokedBy!="security-admin"{t.Fatalf("revocation not projected: %#v",revoked)}
+	revokedItems,revokedTotal,err:=repo.ListApprovals(ctx,tenant,app.ApprovalRevoked,10,0)
+	if err!=nil{t.Fatal(err)}
+	if revokedTotal!=1||len(revokedItems)!=1{t.Fatalf("revoked approval list total=%d items=%d",revokedTotal,len(revokedItems))}
+	if _,err:=repo.db.ExecContext(ctx,"UPDATE approval_revocations SET reason=$1 WHERE approval_id=$2","tampered",a.ID);err==nil{t.Fatal("revocation ledger accepted UPDATE")}
+	if _,err:=repo.db.ExecContext(ctx,"DELETE FROM approval_revocations WHERE approval_id=$1",a.ID);err==nil{t.Fatal("revocation ledger accepted DELETE")}
 }
 
 

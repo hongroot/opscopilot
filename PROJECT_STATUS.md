@@ -33,12 +33,13 @@ Implemented in the current tenant-isolation slice:
 - RBAC role-to-action authorization is enforced for health, task create, task read/list and task cancellation; unknown/missing roles are denied.
 - API requests are fail-closed on audit-ledger write failure; tenant-scoped audit entries record request attempts and outcomes.
 - Audit events are serialized per tenant, SHA-256 hash-chained and protected by a PostgreSQL trigger against UPDATE/DELETE.
-- Tenant attribute checks are enforced at the authorization boundary and tenant-scoped repository predicates remain mandatory; fine-grained project/environment/resource ABAC policies are not yet implemented.
+- Fine-grained ABAC rules support tenant, role, project, environment, cluster, resource kind/name and required resource-label selectors. Explicit deny overrides allow; allow rules are prioritized; no match defaults to deny.
+- Policy administration (ops_admin only) supports create/list/disable; rule definitions are immutable and disabled rules are retained. Policy preview is marked advisory-only because resource attributes are caller-supplied, and is never an execution authorization.
 
 Not yet implemented:
-- Fine-grained ABAC policies for project, environment, cluster and resource attributes.
+- Execution-time enforcement using trusted inventory attributes and canonical plan/resource digest binding; current ABAC evaluation endpoint is explicitly advisory-only.
 - Audit export, retention policy, external immutable/WORM archival and chain verification tooling.
-- L0–L3 resource-aware policy engine and policy administration; approval workflow is implemented as a two-person gate for change tasks.
+- General L0–L3 risk/policy engine and execution-time enforcement; a tenant-scoped ABAC rule engine and admin policy management APIs are implemented. Approval remains a separate two-person gate.
 - Real cloud/Kubernetes connectors and isolated execution adapters.
 - Real Temporal server process restart/recovery test (current E2E verifies queued work resumes after worker outage, API restart and PostgreSQL persistence).
 - Production-grade Temporal persistence, secret management and deployment hardening.
@@ -53,7 +54,7 @@ Not yet implemented:
 - REAL: API, Temporal integration, PostgreSQL persistence, task UI and OIDC verification middleware code.
 - DEVELOPMENT ONLY: fixed local developer principal when AUTH_MODE=development.
 - DISCONNECTED: no cloud/Kubernetes connector credentials or endpoints are configured.
-- TODO: fine-grained ABAC, general L0–L3 policy engine, audit retention/export, external WORM archival, Temporal server recovery and real infrastructure adapters.
+- TODO: execution-time policy enforcement with trusted inventory, L0–L3 risk levels, canonical plan/resource digest binding, audit retention/export, external WORM archival, Temporal server recovery and real infrastructure adapters.
 - REAL: tenant-scoped change approval request/decision APIs with independent approver role, expiry and immutable decision records; approval does not execute changes.
 - SIMULATED: no live infrastructure metrics or cloud state are presented as real.
 

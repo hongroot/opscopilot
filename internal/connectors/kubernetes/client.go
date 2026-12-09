@@ -20,6 +20,7 @@ import (
 )
 
 var ErrCredentialUnavailable = errors.New("Kubernetes credential bundle is unavailable")
+var ErrInvalidNamespace = errors.New("invalid Kubernetes namespace")
 var credentialRefPattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 var namespacePattern = regexp.MustCompile("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
 
@@ -311,7 +312,7 @@ func (c *Connector) ListPods(ctx context.Context, ref ClusterRef, namespace stri
 	path := "/api/v1/pods"
 	if namespace != "" {
 		if len(namespace) > 63 || !namespacePattern.MatchString(namespace) {
-			return nil, false, errors.New("invalid Kubernetes namespace")
+			return nil, false, ErrInvalidNamespace
 		}
 		path = "/api/v1/namespaces/" + url.PathEscape(namespace) + "/pods"
 	}

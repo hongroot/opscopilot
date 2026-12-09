@@ -99,3 +99,19 @@ func TestTaskAPICreateRequiresAuthenticatedPrincipal(t *testing.T) {
 	handler.ServeHTTP(rec,req)
 	if rec.Code != http.StatusUnauthorized { t.Fatalf("status=%d, want 401",rec.Code) }
 }
+
+func TestTaskAPIEnforcesRolePermissions(t *testing.T) {
+	repo:=&memoryTaskRepository{}
+	handler:=NewHTTPHandler(nil,"queue",nil,repo)
+	viewer:=auth.Principal{Subject:"viewer-1",TenantID:"tenant-a",Roles:[]string{"ops_viewer"}}
+	request:=func(method,path,body string) *httptest.ResponseRecorder {
+		req:=httptest.NewRequest(method,path,strings.NewReader(body))
+		req=req.WithContext(auth.WithPrincipal(req.Context(),viewer))
+		rec:=httptest.NewRecorder()
+		handler.ServeHTTP(rec,req)
+		return rec
+	}
+	if got:=request(http.MethodGet,"/api/v1/tasks","");got.Code!=http.StatusOK { t.Fatalf("viewer list status=%d, want 200",got.Code) }
+	if got:=request(http.MethodPost,"/api/v1/tasks",`{"type":"diagnostic","description":"inspect"}`);got.Code!=http.StatusForbidden { t.Fatalf("viewer create status=%d, want 403",got.Code) }
+	if got:=request(http.MethodPost,"/api/v1/tasks/task-1/cancel","");got.Code!=http.StatusForbidden { t.Fatalf("viewer cancel status=%d, want 403",got.Code) }
+}

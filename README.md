@@ -60,6 +60,68 @@ curl -X POST http://localhost:8080/api/v1/tasks/<task-id>/cancel
 
 Supported task types: `diagnostic`, `recommendation`, `change`. The `change` type is only accepted into the durable workflow at this stage; no change is executed.
 
+## Kubernetes read-only connector (initial slice)
+
+The API exposes tenant-scoped cluster registration and read-only discovery:
+
+- `POST /api/v1/kubernetes/clusters` — register `cluster_id`, `display_name` and `credential_ref` (ops_admin only).
+- `GET /api/v1/kubernetes/clusters` — list clusters in the authenticated tenant.
+- `GET /api/v1/kubernetes/clusters/{id}/summary` — live server version, node/namespace/pod counts and pod phases.
+- `GET /api/v1/kubernetes/clusters/{id}/nodes` and `/pods` — bounded read-only resource lists with a `truncated` indicator.
+- `POST /api/v1/kubernetes/clusters/{id}/disable` — disable a cluster registration (ops_admin only).
+
+No kubeconfig, bearer token or CA bundle is accepted by an API request or stored in PostgreSQL. The database stores only a safe `credential_ref`. The connector loads a mounted JSON secret bundle from:
+
+```text
+$K8S_CREDENTIALS_DIR/<sha256(tenant_id)>/<credential_ref>.json
+```
+
+The default `K8S_CREDENTIALS_DIR` is `/var/run/secrets/opscopilot/kubernetes`. Mount this directory read-only into the API container. Each bundle must be an owner-only regular file (mode 0600 or 0400) and contain:
+
+```json
+{
+  "api_server": "https://kubernetes.example.internal:6443",
+  "bearer_token": "<read-only-service-account-token>",
+  "ca_pem": "-----BEGIN CERTIFICATE-----\\n...\\n-----END CERTIFICATE-----"
+}
+```
+
+Provision the bundle out-of-band; never paste the token into a task or chat. The API server must be an HTTPS origin and its CA is verified. The connector disables redirects, limits response sizes, uses bounded GET requests only and has no Kubernetes create/update/patch/delete methods.
+
+The ServiceAccount should have only the following cluster-wide read permissions for this initial adapter:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: opscopilot-readonly
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "namespaces", "pods"]
+    verbs: ["get", "list"]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: opscopilot-readonly
+  namespace: opscopilot-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: opscopilot-readonly
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: opscopilot-readonly
+subjects:
+  - kind: ServiceAccount
+    name: opscopilot-readonly
+    namespace: opscopilot-system
+```
+
+If the tenant-scoped bundle is absent or invalid, the API reports DISCONNECTED/unavailable rather than returning sample cluster data. This initial connector covers version, nodes, namespaces and pods only; broader K8s diagnostics and live-cluster acceptance remain in progress.
+
 The Go CI pipeline provisions PostgreSQL 16 and runs the persistence lifecycle integration test when `DATABASE_URL` is set. The workflow test suite verifies that Temporal runs the task workflow and that the safe-blocked result is persisted by the registered activity. The Compose stack also builds and runs the web UI and proxies `/api/v1/*` to the Go API.
 
 ## Development checks

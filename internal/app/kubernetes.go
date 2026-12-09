@@ -38,6 +38,10 @@ type KubernetesReader interface {
 	Summary(context.Context,k8s.ClusterRef)(k8s.Summary,error)
 	ListNodes(context.Context,k8s.ClusterRef,int)([]k8s.Node,bool,error)
 	ListPods(context.Context,k8s.ClusterRef,string,int)([]k8s.Pod,bool,error)
+	ListEvents(context.Context,k8s.ClusterRef,string,int)([]k8s.Event,bool,error)
+	ListWorkloads(context.Context,k8s.ClusterRef,string,int)([]k8s.Workload,bool,error)
+	ListPersistentVolumeClaims(context.Context,k8s.ClusterRef,string,int)([]k8s.PersistentVolumeClaim,bool,error)
+	Diagnostics(context.Context,k8s.ClusterRef,string,int)(k8s.DiagnosticReport,error)
 }
 
 func (h *HTTPHandler) createKubernetesCluster(w http.ResponseWriter,r *http.Request){
@@ -108,6 +112,38 @@ func (h *HTTPHandler) listKubernetesPods(w http.ResponseWriter,r *http.Request){
 	items,truncated,err:=h.k8s.ListPods(r.Context(),k8s.ClusterRef{TenantID:cluster.TenantID,ClusterID:cluster.ClusterID,CredentialRef:cluster.CredentialRef},r.URL.Query().Get("namespace"),limit)
 	if err!=nil{writeKubernetesConnectorError(w,err,"Kubernetes pod query failed");return}
 	writeJSON(w,http.StatusOK,map[string]any{"pods":items,"count":len(items),"truncated":truncated,"read_only":true})
+}
+
+func (h *HTTPHandler) listKubernetesEvents(w http.ResponseWriter,r *http.Request){
+	cluster,ok:=h.getKubernetesCluster(w,r);if !ok{return}
+	limit,err:=parseKubernetesLimit(r.URL.Query().Get("limit"));if err!=nil{writeError(w,http.StatusBadRequest,"invalid_limit","limit must be 1..100");return}
+	items,truncated,err:=h.k8s.ListEvents(r.Context(),k8s.ClusterRef{TenantID:cluster.TenantID,ClusterID:cluster.ClusterID,CredentialRef:cluster.CredentialRef},r.URL.Query().Get("namespace"),limit)
+	if err!=nil{writeKubernetesConnectorError(w,err,"Kubernetes event query failed");return}
+	writeJSON(w,http.StatusOK,map[string]any{"events":items,"count":len(items),"truncated":truncated,"read_only":true})
+}
+
+func (h *HTTPHandler) listKubernetesWorkloads(w http.ResponseWriter,r *http.Request){
+	cluster,ok:=h.getKubernetesCluster(w,r);if !ok{return}
+	limit,err:=parseKubernetesLimit(r.URL.Query().Get("limit"));if err!=nil{writeError(w,http.StatusBadRequest,"invalid_limit","limit must be 1..100");return}
+	items,truncated,err:=h.k8s.ListWorkloads(r.Context(),k8s.ClusterRef{TenantID:cluster.TenantID,ClusterID:cluster.ClusterID,CredentialRef:cluster.CredentialRef},r.URL.Query().Get("namespace"),limit)
+	if err!=nil{writeKubernetesConnectorError(w,err,"Kubernetes workload query failed");return}
+	writeJSON(w,http.StatusOK,map[string]any{"workloads":items,"count":len(items),"truncated":truncated,"read_only":true})
+}
+
+func (h *HTTPHandler) listKubernetesStorage(w http.ResponseWriter,r *http.Request){
+	cluster,ok:=h.getKubernetesCluster(w,r);if !ok{return}
+	limit,err:=parseKubernetesLimit(r.URL.Query().Get("limit"));if err!=nil{writeError(w,http.StatusBadRequest,"invalid_limit","limit must be 1..100");return}
+	items,truncated,err:=h.k8s.ListPersistentVolumeClaims(r.Context(),k8s.ClusterRef{TenantID:cluster.TenantID,ClusterID:cluster.ClusterID,CredentialRef:cluster.CredentialRef},r.URL.Query().Get("namespace"),limit)
+	if err!=nil{writeKubernetesConnectorError(w,err,"Kubernetes storage query failed");return}
+	writeJSON(w,http.StatusOK,map[string]any{"claims":items,"count":len(items),"truncated":truncated,"read_only":true})
+}
+
+func (h *HTTPHandler) getKubernetesDiagnostics(w http.ResponseWriter,r *http.Request){
+	cluster,ok:=h.getKubernetesCluster(w,r);if !ok{return}
+	limit,err:=parseKubernetesLimit(r.URL.Query().Get("limit"));if err!=nil{writeError(w,http.StatusBadRequest,"invalid_limit","limit must be 1..100");return}
+	report,err:=h.k8s.Diagnostics(r.Context(),k8s.ClusterRef{TenantID:cluster.TenantID,ClusterID:cluster.ClusterID,CredentialRef:cluster.CredentialRef},r.URL.Query().Get("namespace"),limit)
+	if err!=nil{writeKubernetesConnectorError(w,err,"Kubernetes diagnostic collection failed");return}
+	writeJSON(w,http.StatusOK,map[string]any{"report":report,"read_only":true,"diagnostic_mode":"deterministic_rules"})
 }
 
 func writeKubernetesConnectorError(w http.ResponseWriter,err error,fallback string){

@@ -6,7 +6,7 @@ func TestAssessTaskRiskLevels(t *testing.T) {
 	tests:=[]struct{name,taskType string;trusted TrustedRiskContext;want RiskLevel;approval bool}{
 		{"diagnostic L0","diagnostic",TrustedRiskContext{},RiskL0,false},
 		{"recommendation L1","recommendation",TrustedRiskContext{},RiskL1,false},
-		{"untrusted change L2","change",TrustedRiskContext{Allowlisted:true,RollbackVerified:true,ScopeVerified:true,BlastRadius:"single-resource"},RiskL3,false},
+		{"verified allowlisted change L3","change",TrustedRiskContext{Allowlisted:true,RollbackVerified:true,ScopeVerified:true,BlastRadius:"single-resource"},RiskL3,false},
 		{"change without rollback L2","change",TrustedRiskContext{Allowlisted:true,ScopeVerified:true,BlastRadius:"single-resource"},RiskL2,true},
 		{"change broad blast radius L2","change",TrustedRiskContext{Allowlisted:true,RollbackVerified:true,ScopeVerified:true,BlastRadius:"cluster"},RiskL2,true},
 		{"unknown defaults L2","arbitrary",TrustedRiskContext{},RiskL2,true},

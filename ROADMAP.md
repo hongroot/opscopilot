@@ -27,10 +27,11 @@
 - [x] Tenant-scoped task/event persistence and tenant-filtered repository/API methods.
 - [x] RBAC role-to-action authorization and tenant attribute enforcement with deny-by-default tests.
 - [ ] Fine-grained ABAC conditions for project, environment, cluster and resource labels.
-- [ ] Authentication-bound audit identity and tamper-evident audit retention.
+- [x] Authentication-bound request audit identity, per-tenant SHA-256 hash chain and database append-only trigger.
+- [ ] Audit retention/export, external WORM archival and chain verification tooling.
 - [ ] Approval and policy lifecycle.
 - [ ] Real Temporal server process restart/recovery test.
 - [ ] Production-grade runtime/deployment hardening.
 - [ ] Real read-only cloud/Kubernetes connector and end-to-end diagnostic verification.
 
-OIDC identity verification, tenant filtering and baseline RBAC are implemented as separate controls. M1 remains IN_PROGRESS until fine-grained ABAC, audit, approval, Temporal server recovery, production hardening and a real read-only connector are implemented and verified.
+OIDC identity verification, tenant filtering and baseline RBAC are implemented as separate controls. M1 remains IN_PROGRESS until fine-grained ABAC, audit retention/export, approval, Temporal server recovery, production hardening and a real read-only connector are implemented and verified.

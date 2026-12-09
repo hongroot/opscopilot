@@ -49,7 +49,7 @@ Not yet implemented:
 - Compose development mode is explicitly set in docker-compose.yml; it is not suitable for production exposure.
 
 ## Truth labels
-- REAL: API, Temporal integration, PostgreSQL persistence, task UI, OIDC middleware, Kubernetes read-only REST adapter code, tenant-scoped cluster registry and connector contract tests.
+- REAL: API, Temporal integration, PostgreSQL persistence, task UI, OIDC middleware, Kubernetes read-only REST adapter, tenant-scoped cluster registry, Kubernetes web operations page and connector contract tests.
 - DEVELOPMENT ONLY: fixed local developer principal when AUTH_MODE=development.
 - DISCONNECTED: no Kubernetes credential bundles or cloud credentials are provisioned; the K8s connector is available but has no live cluster configured.
 - TODO: trusted inventory-backed execution-time policy enforcement and execution-plan digest binding; external WORM archival/retention and trust anchors; production Temporal HA/backup; live Kubernetes acceptance and additional infrastructure adapters.

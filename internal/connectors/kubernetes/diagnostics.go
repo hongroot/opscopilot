@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -153,15 +154,26 @@ func (c *Connector) ListPersistentVolumeClaims(ctx context.Context,ref ClusterRe
 
 func (c *Connector) Diagnostics(ctx context.Context,ref ClusterRef,namespace string,limit int)(DiagnosticReport,error){
 	report:=DiagnosticReport{ClusterID:ref.ClusterID,GeneratedAt:time.Now().UTC(),Findings:[]DiagnosticFinding{},Source:"live_kubernetes_api"}
-	nodes,nodeTruncated,err:=c.ListNodes(ctx,ref,limit);if err!=nil{return report,err}
-	pods,podTruncated,err:=c.ListPods(ctx,ref,namespace,limit);if err!=nil{return report,err}
-	events,eventTruncated,err:=c.ListEvents(ctx,ref,namespace,limit);if err!=nil{return report,err}
-	workloads,workloadTruncated,err:=c.ListWorkloads(ctx,ref,namespace,limit);if err!=nil{return report,err}
-	pvcs,pvcTruncated,err:=c.ListPersistentVolumeClaims(ctx,ref,namespace,limit);if err!=nil{return report,err}
+	var nodes []Node
+	var pods []Pod
+	var events []Event
+	var workloads []Workload
+	var pvcs []PersistentVolumeClaim
+	var nodeTruncated,podTruncated,eventTruncated,workloadTruncated,pvcTruncated bool
+	var wg sync.WaitGroup
+	errs:=make(chan error,5)
+	wg.Add(5)
+	go func(){defer wg.Done();var err error;nodes,nodeTruncated,err=c.ListNodes(ctx,ref,limit);if err!=nil{errs<-err}}()
+	go func(){defer wg.Done();var err error;pods,podTruncated,err=c.ListPods(ctx,ref,namespace,limit);if err!=nil{errs<-err}}()
+	go func(){defer wg.Done();var err error;events,eventTruncated,err=c.ListEvents(ctx,ref,namespace,limit);if err!=nil{errs<-err}}()
+	go func(){defer wg.Done();var err error;workloads,workloadTruncated,err=c.ListWorkloads(ctx,ref,namespace,limit);if err!=nil{errs<-err}}()
+	go func(){defer wg.Done();var err error;pvcs,pvcTruncated,err=c.ListPersistentVolumeClaims(ctx,ref,namespace,limit);if err!=nil{errs<-err}}()
+	wg.Wait();close(errs);for err:=range errs{if err!=nil{return report,err}}
 	report.Truncated=nodeTruncated||podTruncated||eventTruncated||workloadTruncated||pvcTruncated
 	for _,node:=range nodes{if !node.Ready{report.Findings=append(report.Findings,DiagnosticFinding{Severity:"critical",Code:"NODE_NOT_READY",ResourceKind:"Node",ResourceName:node.Name,Summary:"Kubernetes node is not Ready"})}}
 	for _,pod:=range pods{
-		switch strings.ToLower(pod.Phase){
+		phase:=strings.ToLower(pod.Phase);if phase==""{phase="unknown"}
+		switch phase{
 		case "failed":report.Findings=append(report.Findings,DiagnosticFinding{Severity:"critical",Code:"POD_FAILED",ResourceKind:"Pod",Namespace:pod.Namespace,ResourceName:pod.Name,Summary:"Pod phase is Failed"})
 		case "pending":report.Findings=append(report.Findings,DiagnosticFinding{Severity:"warning",Code:"POD_PENDING",ResourceKind:"Pod",Namespace:pod.Namespace,ResourceName:pod.Name,Summary:"Pod remains Pending"})
 		case "unknown":report.Findings=append(report.Findings,DiagnosticFinding{Severity:"warning",Code:"POD_PHASE_UNKNOWN",ResourceKind:"Pod",Namespace:pod.Namespace,ResourceName:pod.Name,Summary:"Pod phase is Unknown"})

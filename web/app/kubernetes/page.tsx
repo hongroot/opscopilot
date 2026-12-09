@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Activity, ArrowLeft, Boxes, CircleAlert, Cloud, Database, Plus, RefreshCw, Server, ShieldCheck, X } from "lucide-react";
 
@@ -39,6 +39,7 @@ export default function KubernetesPage(){
   const [clusterId,setClusterId]=useState("");
   const [displayName,setDisplayName]=useState("");
   const [credentialRef,setCredentialRef]=useState("");
+  const detailRequest=useRef(0);
 
   const loadClusters=useCallback(async()=>{
     setLoadingClusters(true);
@@ -53,8 +54,10 @@ export default function KubernetesPage(){
   },[]);
 
   const loadDetails=useCallback(async(id:string)=>{
-    if(!id){setSummary(null);setNodes([]);setPods([]);setConnection("unknown");return;}
+    const requestId=++detailRequest.current;
+    if(!id){setSummary(null);setNodes([]);setPods([]);setConnection("unknown");setLoadingDetails(false);return;}
     setLoadingDetails(true);setConnection("checking");setDetailError("");
+    setSummary(null);setNodes([]);setPods([]);setTruncatedNodes(false);setTruncatedPods(false);
     const base="/api/v1/kubernetes/clusters/"+encodeURIComponent(id);
     try{
       const [s,n,p]=await Promise.all([
@@ -62,15 +65,17 @@ export default function KubernetesPage(){
         readAPI<{nodes:Node[];truncated:boolean}>(base+"/nodes?limit=100"),
         readAPI<{pods:Pod[];truncated:boolean}>(base+"/pods?limit=100")
       ]);
+      if(requestId!==detailRequest.current)return;
       setSummary(s.summary);setNodes(n.nodes||[]);setPods(p.pods||[]);
       setTruncatedNodes(!!n.truncated);setTruncatedPods(!!p.truncated);
       setConnection("connected");
     }catch(e){
+      if(requestId!==detailRequest.current)return;
       const apiError=e as APIError;
       setSummary(null);setNodes([]);setPods([]);
       setConnection(apiError.code==="kubernetes_disconnected"?"disconnected":"error");
       setDetailError(e instanceof Error?e.message:"集群读取失败");
-    }finally{setLoadingDetails(false);}
+    }finally{if(requestId===detailRequest.current)setLoadingDetails(false);}
   },[]);
 
   useEffect(()=>{void loadClusters();},[loadClusters]);

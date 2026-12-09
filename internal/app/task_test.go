@@ -295,3 +295,33 @@ func TestAuditVerificationAndExportAreAdminOnly(t *testing.T) {
 	if err:=json.Unmarshal(exported.Body.Bytes(),&export);err!=nil{t.Fatal(err)}
 	if len(export.Events)==0||export.Events[0].CanonicalPayload==""{t.Fatalf("audit export omitted canonical payload: %#v",export)}
 }
+
+
+func TestKubernetesClusterRegistryIsTenantScopedAndDisconnectedIsExplicit(t *testing.T) {
+	repo:=&memoryTaskRepository{}
+	handler:=NewHTTPHandler(nil,"queue",nil,repo)
+	admin:=auth.Principal{Subject:"admin",TenantID:"tenant-a",Roles:[]string{"ops_admin"}}
+	viewer:=auth.Principal{Subject:"viewer",TenantID:"tenant-a",Roles:[]string{"ops_viewer"}}
+	operator:=auth.Principal{Subject:"operator",TenantID:"tenant-a",Roles:[]string{"ops_operator"}}
+	request:=func(method,path,body string,p auth.Principal)*httptest.ResponseRecorder{
+		req:=httptest.NewRequest(method,path,strings.NewReader(body));req=req.WithContext(auth.WithPrincipal(req.Context(),p))
+		rec:=httptest.NewRecorder();handler.ServeHTTP(rec,req);return rec
+	}
+	created:=request(http.MethodPost,"/api/v1/kubernetes/clusters",`{"cluster_id":"prod-a","display_name":"Production A","credential_ref":"prod-a"}`,admin)
+	if created.Code!=http.StatusCreated{t.Fatalf("create cluster status=%d body=%s",created.Code,created.Body.String())}
+	unauthorized:=request(http.MethodPost,"/api/v1/kubernetes/clusters",`{"cluster_id":"prod-b","display_name":"Production B","credential_ref":"prod-b"}`,operator)
+	if unauthorized.Code!=http.StatusForbidden{t.Fatalf("operator cluster manage status=%d, want 403",unauthorized.Code)}
+	listed:=request(http.MethodGet,"/api/v1/kubernetes/clusters", "",viewer)
+	if listed.Code!=http.StatusOK{t.Fatalf("viewer list status=%d body=%s",listed.Code,listed.Body.String())}
+	var list struct{Clusters []KubernetesCluster `json:"clusters"`}
+	if err:=json.Unmarshal(listed.Body.Bytes(),&list);err!=nil{t.Fatal(err)}
+	if len(list.Clusters)!=1||list.Clusters[0].CredentialRef!="prod-a"{t.Fatalf("unexpected tenant cluster list: %#v",list)}
+	disconnected:=request(http.MethodGet,"/api/v1/kubernetes/clusters/prod-a/summary","",viewer)
+	if disconnected.Code!=http.StatusServiceUnavailable||!strings.Contains(disconnected.Body.String(),"kubernetes_disconnected"){t.Fatalf("disconnected connector did not fail explicitly: %d %s",disconnected.Code,disconnected.Body.String())}
+	disabled:=request(http.MethodPost,"/api/v1/kubernetes/clusters/prod-a/disable","",admin)
+	if disabled.Code!=http.StatusOK{t.Fatalf("disable cluster status=%d body=%s",disabled.Code,disabled.Body.String())}
+	hidden:=request(http.MethodGet,"/api/v1/kubernetes/clusters", "",auth.Principal{Subject:"other",TenantID:"tenant-b",Roles:[]string{"ops_admin"}})
+	var other struct{Total int `json:"total"`}
+	if err:=json.Unmarshal(hidden.Body.Bytes(),&other);err!=nil{t.Fatal(err)}
+	if other.Total!=0{t.Fatalf("cross-tenant cluster leaked: %s",hidden.Body.String())}
+}

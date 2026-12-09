@@ -23,6 +23,9 @@ func TestPostgresTaskLifecycle(t *testing.T) {
 	id := fmt.Sprintf("test-%d", time.Now().UnixNano())
 	input := app.TaskInput{TenantID:"tenant-a",CreatedBySubject:"subject-a",ID:id, Type:"diagnostic", Description:"integration test task", CreatedAt:time.Now().UTC()}
 	if err := repo.CreateTask(ctx,input); err != nil { t.Fatalf("CreateTask: %v",err) }
+	plan,err:=repo.GetTaskPlan(ctx,"tenant-a",id)
+	if err!=nil{t.Fatalf("GetTaskPlan: %v",err)}
+	if len(plan.Digest)!=64||plan.TaskID!=id{t.Fatalf("invalid canonical task plan: %#v",plan)}
 	state := app.TaskState{ID:id,Type:input.Type,Status:app.TaskStatusBlocked,Description:input.Description,Message:"safe blocked",CreatedAt:input.CreatedAt,UpdatedAt:time.Now().UTC()}
 	if err := repo.UpdateTask(ctx,"tenant-a",state,"test.blocked"); err != nil { t.Fatalf("UpdateTask: %v",err) }
 	got, err := repo.GetTask(ctx,"tenant-a",id)
@@ -92,14 +95,15 @@ func TestApprovalPersistenceEnforcesTenantAndTwoPersonDecision(t *testing.T) {
 	taskID:="approval-task-"+fmt.Sprint(now.UnixNano())
 	in:=app.TaskInput{TenantID:tenant,CreatedBySubject:"requester",ID:taskID,Type:"change",Description:"controlled deployment change",CreatedAt:now}
 	if err:=repo.CreateTask(ctx,in);err!=nil{t.Fatal(err)}
-	a:=app.Approval{ID:"approval-"+fmt.Sprint(now.UnixNano()),TenantID:tenant,TaskID:taskID,Requester:"requester",RiskLevel:"high",Rationale:"review change plan",Status:app.ApprovalPending,RequestedAt:now,ExpiresAt:now.Add(time.Minute)}
+	digest,err:=app.CanonicalTaskPlanDigest(in);if err!=nil{t.Fatal(err)}
+	a:=app.Approval{ID:"approval-"+fmt.Sprint(now.UnixNano()),TenantID:tenant,TaskID:taskID,Requester:"requester",RiskLevel:"high",RiskTier:"L2",PlanDigest:digest,Rationale:"review change plan",Status:app.ApprovalPending,RequestedAt:now,ExpiresAt:now.Add(time.Minute)}
 	if err:=repo.CreateApproval(ctx,a);err!=nil{t.Fatalf("create approval: %v",err)}
 	if _,err:=repo.GetApproval(ctx,"other-tenant",a.ID);err!=app.ErrApprovalNotFound{t.Fatalf("cross-tenant read err=%v",err)}
-	if err:=repo.CreateApproval(ctx,app.Approval{ID:a.ID+"-duplicate",TenantID:tenant,TaskID:taskID,Requester:"requester",RiskLevel:"high",Rationale:"duplicate",Status:app.ApprovalPending,RequestedAt:now,ExpiresAt:now.Add(time.Minute)});err==nil{t.Fatal("second pending approval for same task was accepted")}
-	approved,err:=repo.DecideApproval(ctx,tenant,a.ID,"independent-reviewer",app.ApprovalApproved,"reviewed rollback and evidence",time.Now().UTC())
+	if err:=repo.CreateApproval(ctx,app.Approval{ID:a.ID+"-duplicate",TenantID:tenant,TaskID:taskID,Requester:"requester",RiskLevel:"high",RiskTier:"L2",PlanDigest:digest,Rationale:"duplicate",Status:app.ApprovalPending,RequestedAt:now,ExpiresAt:now.Add(time.Minute)});err==nil{t.Fatal("second pending approval for same task was accepted")}
+	approved,err:=repo.DecideApproval(ctx,tenant,a.ID,"independent-reviewer",app.ApprovalApproved,"reviewed rollback and evidence",digest,time.Now().UTC())
 	if err!=nil{t.Fatalf("independent decision: %v",err)}
 	if approved.Status!=app.ApprovalApproved||approved.Approver!="independent-reviewer"{t.Fatalf("unexpected approval decision: %#v",approved)}
-	if _,err:=repo.DecideApproval(ctx,tenant,a.ID,"another-reviewer",app.ApprovalRejected,"changed mind",time.Now().UTC());err!=app.ErrApprovalConflict{t.Fatalf("second decision err=%v, want conflict",err)}
+	if _,err:=repo.DecideApproval(ctx,tenant,a.ID,"another-reviewer",app.ApprovalRejected,"changed mind",digest,time.Now().UTC());err!=app.ErrApprovalConflict{t.Fatalf("second decision err=%v, want conflict",err)}
 	var status string
 	if err:=repo.db.QueryRowContext(ctx,`SELECT status FROM task_approvals WHERE tenant_id=$1 AND id=$2`,tenant,a.ID).Scan(&status);err!=nil{t.Fatal(err)}
 	if status!=app.ApprovalApproved{t.Fatalf("persisted status=%q",status)}

@@ -20,5 +20,5 @@ func TestVerifyAuditChainDetectsTamperingAndLegacyGaps(t *testing.T) {
 	if result.Valid||result.ChainLinked||result.FirstInvalidID!=2{t.Fatalf("tampering was not detected: %#v",result)}
 	legacy:=first;legacy.ID=3;legacy.PreviousHash=second.EventHash;legacy.EventHash="legacy-hash";legacy.CanonicalPayload=""
 	result=VerifyAuditChain([]AuditEvent{first,second,legacy})
-	if result.Valid||!result.ChainLinked||result.LegacyUnverifiableCount!=1{t.Fatalf("legacy gap was not reported accurately: %#v",result)}
+	if result.Valid||!result.ChainLinked||result.LegacyUnverifiableCount!=1||result.FirstUnverifiableID!=3||result.FirstInvalidID!=0{t.Fatalf("legacy gap was not reported accurately: %#v",result)}
 }

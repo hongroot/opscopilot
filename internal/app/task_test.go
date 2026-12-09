@@ -117,7 +117,7 @@ func TestTaskAPIEnforcesRolePermissions(t *testing.T) {
 	if got:=request(http.MethodPost,"/api/v1/tasks",`{"type":"diagnostic","description":"inspect"}`);got.Code!=http.StatusForbidden { t.Fatalf("viewer create status=%d, want 403",got.Code) }
 	if got:=request(http.MethodPost,"/api/v1/tasks/task-1/cancel","");got.Code!=http.StatusForbidden { t.Fatalf("viewer cancel status=%d, want 403",got.Code) }
 	if len(repo.audit)!=6 { t.Fatalf("audit event count=%d, want 6 (attempt + outcome for each request)",len(repo.audit)) }
-	if repo.audit[3].Outcome!="attempt" || repo.audit[4].Outcome!="denied" { t.Fatalf("denied request audit sequence incorrect: %#v",repo.audit[3:5]) }
+	if repo.audit[2].Outcome!="attempt" || repo.audit[3].Outcome!="denied" { t.Fatalf("denied request audit sequence incorrect: %#v",repo.audit[3:5]) }
 }
 
 func TestTaskAPIFailsClosedWhenAuditLedgerUnavailable(t *testing.T) {

@@ -39,6 +39,11 @@ func (m *memoryTaskRepository) DecideApproval(_ context.Context,tenant,id,approv
 	if digest!=a.PlanDigest{return a,ErrApprovalPlanChanged}
 	a.Status=status;a.Approver=approver;a.DecisionReason=reason;a.DecidedAt=&now;m.approvals[id]=a;return a,nil
 }
+func (m *memoryTaskRepository) RevokeApproval(_ context.Context,tenant,id,actor,reason string,now time.Time)error{
+	a,err:=m.GetApproval(context.Background(),tenant,id);if err!=nil{return err}
+	if a.Status!=ApprovalApproved||!now.Before(a.ExpiresAt){return ErrApprovalNotRevocable}
+	a.Status=ApprovalRevoked;a.RevokedBy=actor;a.RevocationReason=reason;a.RevokedAt=&now;m.approvals[id]=a;return nil
+}
 func (m *memoryTaskRepository) ListApprovals(_ context.Context,tenant,status string,limit,offset int)([]Approval,int,error){
 	items:=[]Approval{};for _,a:=range m.approvals{if a.TenantID==tenant&&(status==""||a.Status==status){items=append(items,a)}}
 	total:=len(items);if offset>=len(items){return []Approval{},total,nil};end:=offset+limit;if end>len(items){end=len(items)};return items[offset:end],total,nil

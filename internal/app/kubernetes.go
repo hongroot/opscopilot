@@ -94,8 +94,8 @@ func (h *HTTPHandler) getKubernetesSummary(w http.ResponseWriter,r *http.Request
 
 func (h *HTTPHandler) listKubernetesNodes(w http.ResponseWriter,r *http.Request){
 	cluster,ok:=h.getKubernetesCluster(w,r);if !ok{return}
-	limit,err:=strconv.Atoi(r.URL.Query().Get("limit"));if r.URL.Query().Get("limit")==""{limit=50}
-	if err!=nil||limit<1||limit>100{writeError(w,http.StatusBadRequest,"invalid_limit","limit must be 1..100");return}
+	limit,err:=parseKubernetesLimit(r.URL.Query().Get("limit"))
+	if err!=nil{writeError(w,http.StatusBadRequest,"invalid_limit","limit must be 1..100");return}
 	items,truncated,err:=h.k8s.ListNodes(r.Context(),k8s.ClusterRef{TenantID:cluster.TenantID,ClusterID:cluster.ClusterID,CredentialRef:cluster.CredentialRef},limit)
 	if err!=nil{writeKubernetesConnectorError(w,err,"Kubernetes node query failed");return}
 	writeJSON(w,http.StatusOK,map[string]any{"nodes":items,"count":len(items),"truncated":truncated,"read_only":true})
@@ -113,4 +113,11 @@ func (h *HTTPHandler) listKubernetesPods(w http.ResponseWriter,r *http.Request){
 func writeKubernetesConnectorError(w http.ResponseWriter,err error,fallback string){
 	if errors.Is(err,k8s.ErrCredentialUnavailable){writeError(w,http.StatusServiceUnavailable,"kubernetes_disconnected","tenant Kubernetes credential bundle is not mounted");return}
 	writeError(w,http.StatusServiceUnavailable,"kubernetes_unavailable",fallback)
+}
+
+func parseKubernetesLimit(raw string)(int,error){
+	if raw==""{return 50,nil}
+	limit,err:=strconv.Atoi(raw)
+	if err!=nil||limit<1||limit>100{return 0,errors.New("limit must be 1..100")}
+	return limit,nil
 }

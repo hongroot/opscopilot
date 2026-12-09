@@ -19,7 +19,50 @@ import (
 	"time"
 )
 
-var credentialRefPattern=regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+var credentialRefPattern=regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}package kubernetes
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+)
+var namespacePattern=regexp.MustCompile(`^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?package kubernetes
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+)
 
 type ClusterRef struct { TenantID string; ClusterID string; CredentialRef string }
 type Summary struct {
@@ -64,10 +107,15 @@ func (c *Connector) loadBundle(ref ClusterRef)(CredentialBundle,error){
 	raw,err:=os.ReadFile(path);if err!=nil{return CredentialBundle{},errors.New("Kubernetes credential bundle could not be read")}
 	var bundle CredentialBundle
 	if err:=json.Unmarshal(raw,&bundle);err!=nil{return bundle,errors.New("Kubernetes credential bundle is invalid JSON")}
-	if len(bundle.BearerToken)==0||len(bundle.BearerToken)>8192||len(bundle.CAPEM)>64*1024{return bundle,errors.New("Kubernetes credential bundle is incomplete or exceeds limits")}
-	u,err:=url.Parse(bundle.APIServer)
-	if err!=nil||u.Scheme!="https"||u.Host==""||u.User!=nil||u.RawQuery!=""||u.Fragment!=""||(u.Path!=""&&u.Path!="/"){return bundle,errors.New("Kubernetes API server must be an HTTPS origin without credentials or path")}
+	if err:=validateBundle(bundle);err!=nil{return bundle,err}
 	return bundle,nil
+}
+
+func validateBundle(bundle CredentialBundle)error{
+	if len(bundle.BearerToken)==0||len(bundle.BearerToken)>8192||len(bundle.CAPEM)>64*1024{return errors.New("Kubernetes credential bundle is incomplete or exceeds limits")}
+	u,err:=url.Parse(bundle.APIServer)
+	if err!=nil||u.Scheme!="https"||u.Host==""||u.Hostname()==""||u.User!=nil||u.Opaque!=""||u.RawQuery!=""||u.Fragment!=""||(u.Path!=""&&u.Path!="/"){return errors.New("Kubernetes API server must be an HTTPS origin without credentials or path")}
+	return nil
 }
 
 func (c *Connector) httpClient(bundle CredentialBundle)(*http.Client,error){
@@ -133,7 +181,7 @@ func (c *Connector) ListPods(ctx context.Context,ref ClusterRef,namespace string
 	bundle,err:=c.loadBundle(ref);if err!=nil{return nil,err}
 	limit=boundedLimit(limit,100)
 	path:="/api/v1/pods"
-	if namespace!=""{if !credentialRefPattern.MatchString(namespace){return nil,errors.New("invalid Kubernetes namespace")};path="/api/v1/namespaces/"+url.PathEscape(namespace)+"/pods"}
+	if namespace!=""{if len(namespace)>63||!namespacePattern.MatchString(namespace){return nil,errors.New("invalid Kubernetes namespace")};path="/api/v1/namespaces/"+url.PathEscape(namespace)+"/pods"}
 	path+=fmt.Sprintf("?limit=%d",limit)
 	var data podList
 	if err:=c.getJSON(ctx,bundle,path,&data);err!=nil{return nil,err}

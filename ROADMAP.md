@@ -34,7 +34,8 @@
 - [x] Tenant-scoped policy rule create/list/disable APIs with ops_admin-only governance and immutable policy records; advisory preview endpoint.
 - [x] Deterministic L0–L3 task risk classification; L3 requires trusted allowlist, verified rollback and verified single-resource scope and never enables execution.
 - [x] Bind two-person approval requests/decisions to an immutable SHA-256 task-intent digest; reject decisions when digest verification fails.
-- [ ] Connector-generated canonical execution plan, trusted resource-context policy enforcement, approval revocation and pre-execution revalidation.
+- [x] Admin-only approval revocation through a separate append-only revocation ledger; effective approval status reflects revocation.
+- [ ] Connector-generated canonical execution plan, trusted resource-context policy enforcement and pre-execution revalidation.
 - [ ] Real Temporal server process restart/recovery test.
 - [ ] Production-grade runtime/deployment hardening.
 - [ ] Real read-only cloud/Kubernetes connector and end-to-end diagnostic verification.

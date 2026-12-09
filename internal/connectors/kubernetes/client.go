@@ -95,7 +95,7 @@ func (c *Connector) credentialPath(tenantID, ref string) (string, error) {
 		return "", err
 	}
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0440 == 0 || info.Mode().Perm()&0137 != 0 {
-		return "", errors.New("Kubernetes credential bundle must be a regular file with owner-only permissions")
+		return "", errors.New("Kubernetes credential bundle must be readable by its owner or dedicated fsGroup, with no group write or world access")
 	}
 	if info.Size() > 128*1024 {
 		return "", errors.New("Kubernetes credential bundle exceeds 128 KiB")

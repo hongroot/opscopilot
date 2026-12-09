@@ -178,6 +178,19 @@ func (c *Connector) Diagnostics(ctx context.Context,ref ClusterRef,namespace str
 		case "pending":report.Findings=append(report.Findings,DiagnosticFinding{Severity:"warning",Code:"POD_PENDING",ResourceKind:"Pod",Namespace:pod.Namespace,ResourceName:pod.Name,Summary:"Pod remains Pending"})
 		case "unknown":report.Findings=append(report.Findings,DiagnosticFinding{Severity:"warning",Code:"POD_PHASE_UNKNOWN",ResourceKind:"Pod",Namespace:pod.Namespace,ResourceName:pod.Name,Summary:"Pod phase is Unknown"})
 		}
+		for _,issue:=range pod.ContainerIssues{
+			severity:="warning";code:="CONTAINER_STATE";summary:="Container reports a non-ready state"
+			switch issue.Reason{
+			case "CrashLoopBackOff":severity="critical";code="CONTAINER_CRASH_LOOP";summary="Container is in CrashLoopBackOff"
+			case "ImagePullBackOff","ErrImagePull":severity="critical";code="CONTAINER_IMAGE_PULL";summary="Container image cannot be pulled"
+			case "OOMKilled":severity="critical";code="CONTAINER_OOM_KILLED";summary="Container was terminated after an out-of-memory event"
+			case "CreateContainerConfigError":severity="critical";code="CONTAINER_CONFIG_ERROR";summary="Container configuration could not be created"
+			case "ContainerCannotRun":severity="critical";code="CONTAINER_CANNOT_RUN";summary="Container cannot start"
+			}
+			evidence:=fmt.Sprintf("container=%s reason=%s restart_count=%d exit_code=%d",issue.ContainerName,issue.Reason,issue.RestartCount,issue.ExitCode)
+			if issue.Message!=""{evidence+=" message="+issue.Message}
+			report.Findings=append(report.Findings,DiagnosticFinding{Severity:severity,Code:code,ResourceKind:"Pod",Namespace:pod.Namespace,ResourceName:pod.Name,Summary:summary,Evidence:evidence})
+		}
 		if pod.ContainerRestarts>=10{report.Findings=append(report.Findings,DiagnosticFinding{Severity:"critical",Code:"CONTAINER_RESTARTS_HIGH",ResourceKind:"Pod",Namespace:pod.Namespace,ResourceName:pod.Name,Summary:"Pod container restart count is high",Evidence:fmt.Sprintf("restart_count=%d",pod.ContainerRestarts)})}else if pod.ContainerRestarts>=3{report.Findings=append(report.Findings,DiagnosticFinding{Severity:"warning",Code:"CONTAINER_RESTARTS",ResourceKind:"Pod",Namespace:pod.Namespace,ResourceName:pod.Name,Summary:"Pod containers have restarted repeatedly",Evidence:fmt.Sprintf("restart_count=%d",pod.ContainerRestarts)})}
 	}
 	for _,event:=range events{if strings.EqualFold(event.Type,"Warning"){severity:="warning";if event.Reason=="FailedScheduling"||event.Reason=="FailedMount"||event.Reason=="FailedAttachVolume"||event.Reason=="FailedCreate"{severity="critical"};report.Findings=append(report.Findings,DiagnosticFinding{Severity:severity,Code:"K8S_WARNING_EVENT",ResourceKind:event.InvolvedKind,Namespace:event.Namespace,ResourceName:event.InvolvedName,Summary:"Kubernetes Warning event: "+event.Reason,Evidence:event.Message})}}

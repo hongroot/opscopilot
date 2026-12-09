@@ -69,6 +69,7 @@ type TaskRepository interface {
 	UpdateTask(context.Context, string, TaskState, string) error
 	GetTask(context.Context, string, string) (TaskState, error)
 	ListTasks(context.Context, string, int, int) ([]TaskState, int, error)
+	AppendAudit(context.Context, AuditEvent) error
 }
 
 func ValidateTaskRequest(req TaskRequest) error {
@@ -178,7 +179,7 @@ type HTTPHandler struct {
 func NewHTTPHandler(tc client.Client, taskQueue string, logger *log.Logger, repository TaskRepository) http.Handler {
 	h := &HTTPHandler{temporal: tc, taskQueue: taskQueue, logger: logger, repository: repository, mux: http.NewServeMux()}
 	h.routes()
-	return securityHeaders(h.mux)
+	return securityHeaders(auditRequests(h.mux, repository))
 }
 
 func (h *HTTPHandler) routes() {

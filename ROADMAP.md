@@ -26,11 +26,13 @@
 - [x] Development identity is explicit and unknown auth modes fail closed.
 - [x] Tenant-scoped task/event persistence and tenant-filtered repository/API methods.
 - [x] RBAC role-to-action authorization and tenant attribute enforcement with deny-by-default tests.
-- [ ] Fine-grained ABAC conditions for project, environment, cluster and resource labels.
+- [x] Tenant-scoped ABAC rule matching for role, project, environment, cluster, resource kind/name and required labels; explicit deny precedence and default deny.
+- [ ] Execution-time enforcement using trusted inventory attributes and canonical plan/resource digest binding.
 - [x] Authentication-bound request audit identity, per-tenant SHA-256 hash chain and database append-only trigger.
 - [ ] Audit retention/export, external WORM archival and chain verification tooling.
 - [x] Change-task approval request/decision lifecycle with tenant scope, 30-minute expiry, independent approver role, self-approval prevention and immutable decision records; approval does not execute changes.
-- [ ] General L0–L3 policy engine, resource-aware policy evaluation, policy administration, revocation and execution binding.
+- [x] Tenant-scoped policy rule create/list/disable APIs with ops_admin-only governance and immutable policy records; advisory preview endpoint.
+- [ ] General L0–L3 risk engine, trusted resource-context enforcement, approval revocation and canonical plan/resource digest binding.
 - [ ] Real Temporal server process restart/recovery test.
 - [ ] Production-grade runtime/deployment hardening.
 - [ ] Real read-only cloud/Kubernetes connector and end-to-end diagnostic verification.

@@ -37,24 +37,22 @@ Implemented in the current tenant-isolation slice:
 - Policy administration (ops_admin only) supports create/list/disable; rule definitions are immutable and disabled rules are retained. Policy preview is marked advisory-only because resource attributes are caller-supplied, and is never an execution authorization.
 
 Not yet implemented:
-- Execution-time enforcement using trusted inventory attributes and canonical plan/resource digest binding; current ABAC evaluation endpoint is explicitly advisory-only.
+- Trusted inventory-backed execution-time ABAC, connector-resolved execution-plan digest binding and verified L3 allowlist enforcement.
 - External WORM archival, retention policy, external trust anchors and key separation.
-- Deterministic L0–L3 task risk classifier is implemented; trusted inventory integration, execution-time policy enforcement and verified L3 allowlist registry remain incomplete.
-- Real cloud/Kubernetes connectors and isolated execution adapters.
-- Compose E2E now restarts the Temporal dev server process with a persistent SQLite volume while a workflow is queued, then verifies the same workflow resumes after the server and worker return.
-- Production-grade Temporal cluster persistence/HA, secret management and deployment hardening; Compose SQLite persistence is development-only.
-- Infrastructure modules beyond the connected task center remain disconnected/placeholder states.
-
+- Production-grade Temporal cluster persistence/HA, backup/restore and deployment hardening; Compose SQLite persistence is development-only.
+- Live Kubernetes credential provisioning and acceptance against a real cluster; broader K8s resources, events/metrics correlation and multi-cluster diagnostics.
+- Cloud provider connectors, GPU/DCGM, CSI/storage, Volcano and isolated execution adapters.
 ## Verification
-- Previous baseline commit `6a79e612`: Go CI, Web CI and Compose E2E passed.
+- PR #8 adds persistent Temporal dev-server SQLite state and a queued-workflow server-restart E2E; final-head Go CI and Compose E2E passed.
+- PR #9 introduces the tenant-scoped read-only Kubernetes connector; CI is pending on its latest head.
 - PR #7 adds approval revocation and canonical-payload audit verification/export; Go CI and Compose E2E passed on its final head.
 - Compose development mode is explicitly set in docker-compose.yml; it is not suitable for production exposure.
 
 ## Truth labels
-- REAL: API, Temporal integration, PostgreSQL persistence, task UI and OIDC verification middleware code.
+- REAL: API, Temporal integration, PostgreSQL persistence, task UI, OIDC middleware, Kubernetes read-only REST adapter code, tenant-scoped cluster registry and connector contract tests.
 - DEVELOPMENT ONLY: fixed local developer principal when AUTH_MODE=development.
-- DISCONNECTED: no cloud/Kubernetes connector credentials or endpoints are configured.
-- TODO: execution-time policy enforcement with trusted inventory and connector-resolved execution-plan digest binding; external WORM archival/retention and trust anchors; Temporal server recovery and real infrastructure adapters.
+- DISCONNECTED: no Kubernetes credential bundles or cloud credentials are provisioned; the K8s connector is available but has no live cluster configured.
+- TODO: trusted inventory-backed execution-time policy enforcement and execution-plan digest binding; external WORM archival/retention and trust anchors; production Temporal HA/backup; live Kubernetes acceptance and additional infrastructure adapters.
 - REAL: tenant-scoped change approval APIs bind decisions to immutable SHA-256 task-intent digests; independent approver role, expiry, L2 classification and admin-only append-only revocation are enforced. Approval does not execute changes.
 - REAL: admin-only audit export and hash-chain verification APIs; new audit events persist canonical hash payloads. Legacy events without canonical payload are reported as unverifiable, not falsely marked valid.
 - DEVELOPMENT ONLY: Temporal dev server uses a persistent SQLite file volume so workflow history survives a container restart; this is not a production Temporal deployment.
@@ -65,4 +63,4 @@ Not yet implemented:
 2. Add external WORM archival, retention policy, key separation and independently held audit trust anchors.
 3. Bind approval to the connector-resolved execution-plan/resource digest; revalidate policy immediately before execution and keep writes blocked until then.
 4. Replace development Temporal SQLite with a production-supported Temporal deployment and validate HA, persistence, backups and recovery.
-5. Add a real read-only Kubernetes connector with end-to-end diagnostic verification.
+5. Provision a real tenant-scoped Kubernetes read-only credential bundle and validate against a live cluster; expand resource/event diagnostics and add cloud/GPU/storage/Volcano connectors.

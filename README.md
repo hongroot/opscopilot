@@ -14,7 +14,7 @@
 - Docker Compose development topology with persistent Temporal SQLite state for server-restart recovery testing
 - GitHub Actions Go and Web CI (Go CI provisions PostgreSQL 16 for repository integration tests)
 
-> 安全边界：当前 M1 不执行任何 Kubernetes、云平台或主机变更。仓库已有 RBAC、租户级 ABAC 策略管理、双人审批、计划摘要绑定、审批撤销和审计验证；但策略预览仍是 advisory-only，尚未接入可信资源清单、真实连接器和隔离 Executor，因此变更任务仍明确返回 `blocked`。UI 中未接入的数据源显示为空状态，不填充虚构指标。
+> 安全边界：当前不执行任何 Kubernetes、云平台或主机变更。已接入 Kubernetes 只读 REST 连接器代码与租户级集群注册，但只有在挂载匹配的只读 ServiceAccount 凭据包后才会读取真实集群；未配置时明确显示 DISCONNECTED。仓库已有 RBAC、租户级 ABAC、双人审批、任务摘要绑定、审批撤销和审计验证；策略预览仍是 advisory-only，变更任务仍返回 `blocked`。UI 不填充虚构指标。 
 
 ## Prerequisites
 
@@ -60,6 +60,70 @@ curl -X POST http://localhost:8080/api/v1/tasks/<task-id>/cancel
 
 Supported task types: `diagnostic`, `recommendation`, `change`. The `change` type is only accepted into the durable workflow at this stage; no change is executed.
 
+## Kubernetes read-only connector (initial slice)
+
+The API exposes tenant-scoped cluster registration and read-only discovery:
+
+- `POST /api/v1/kubernetes/clusters` — register `cluster_id`, `display_name` and `credential_ref` (ops_admin only).
+- `GET /api/v1/kubernetes/clusters` — list clusters in the authenticated tenant.
+- `GET /api/v1/kubernetes/clusters/{id}/summary` — live server version, node/namespace/pod counts and pod phases.
+- `GET /api/v1/kubernetes/clusters/{id}/nodes` and `/pods` — bounded read-only resource lists with a `truncated` indicator.
+- `POST /api/v1/kubernetes/clusters/{id}/disable` — disable a cluster registration (ops_admin only).
+
+No kubeconfig, bearer token or CA bundle is accepted by an API request or stored in PostgreSQL. The database stores only a safe `credential_ref`. The connector loads a mounted JSON secret bundle from:
+
+```text
+$K8S_CREDENTIALS_DIR/<sha256(tenant_id)>/<credential_ref>.json
+```
+
+The default `K8S_CREDENTIALS_DIR` is `/var/run/secrets/opscopilot/kubernetes`. Mount this directory read-only into the API container. Each bundle must be an regular file readable only by its owner (0400/0600) or a dedicated pod fsGroup (0440/0640); group write and all world access are rejected and contain:
+
+```json
+{
+  "api_server": "https://kubernetes.example.internal:6443",
+  "bearer_token": "<read-only-service-account-token>",
+  "ca_pem": "-----BEGIN CERTIFICATE-----\\n...\\n-----END CERTIFICATE-----"
+}
+```
+
+Provision the bundle out-of-band; never paste the token into a task or chat. The API server must be an HTTPS origin and its CA is verified. For short-lived ServiceAccount tokens, provision/rotate the bundle with your secret-management process (for example, a controlled `kubectl create token opscopilot-readonly -n opscopilot-system` flow); the connector reloads the bundle on each request. The connector disables redirects, limits response sizes, uses bounded GET requests only and has no Kubernetes create/update/patch/delete methods.
+
+The ServiceAccount should have only the following cluster-wide read permissions for this initial adapter:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: opscopilot-readonly
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "namespaces", "pods"]
+    verbs: ["get", "list"]
+  - nonResourceURLs: ["/version"]
+    verbs: ["get"]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: opscopilot-readonly
+  namespace: opscopilot-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: opscopilot-readonly
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: opscopilot-readonly
+subjects:
+  - kind: ServiceAccount
+    name: opscopilot-readonly
+    namespace: opscopilot-system
+```
+
+If the tenant-scoped bundle is absent or invalid, the API reports DISCONNECTED/unavailable rather than returning sample cluster data. This initial connector covers version, nodes, namespaces and pods only; broader K8s diagnostics and live-cluster acceptance remain in progress.
+
 The Go CI pipeline provisions PostgreSQL 16 and runs the persistence lifecycle integration test when `DATABASE_URL` is set. The workflow test suite verifies that Temporal runs the task workflow and that the safe-blocked result is persisted by the registered activity. The Compose stack also builds and runs the web UI and proxies `/api/v1/*` to the Go API.
 
 ## Development checks
@@ -89,4 +153,4 @@ npm run build
 
 The Compose topology uses a local-development PostgreSQL password (`opscopilot_dev`) and Temporal's development server with a persistent SQLite file volume. The SQLite volume is only for local/CI recovery tests; replace development credentials and use a production Temporal deployment before any shared environment. The task database stores tenant-scoped task metadata and tenant-tagged event history, with creator subject attribution. OIDC-backed requests are tenant-filtered; role-to-action authorization is enforced for task operations. Tenant-scoped ABAC rules support project, environment, cluster, resource and label selectors with explicit-deny/default-deny behavior. Policy preview is advisory-only and cannot authorize execution. Change tasks support a durable two-person approval request/decision flow bound to an immutable SHA-256 task-intent digest; the requester cannot approve their own request and approvals do not execute infrastructure changes. The L0–L3 classifier is conservative, and even L3 does not enable execution. Admins can revoke an active approval through an append-only revocation ledger and export/verify tenant audit chains. Request audit intents/outcomes are written to a per-tenant SHA-256 hash chain, and the database rejects audit-row updates/deletes. Execution-time policy enforcement against trusted resource inventory, connector-generated execution-plan binding, external WORM archival, retention policy, external trust anchors and key separation remain in progress.
 
-The Compose topology uses Temporal's development server and is not production deployment architecture. The Compose topology remains development-only. Before production exposure, complete execution-time ABAC enforcement with trusted resource context, connector-resolved execution-plan binding, audit retention and external WORM archival/trust anchors, rate limiting, Vault/KMS integration, production Temporal HA/persistence/backups, real connector security and deployment hardening.
+The Compose topology uses Temporal's development server and is not production deployment architecture. The Compose topology remains development-only. Before production exposure, complete trusted inventory-backed ABAC enforcement, connector-resolved execution-plan binding, audit retention and external WORM archival/trust anchors, rate limiting, Vault/KMS integration, production Temporal HA/persistence/backups, live read-only cluster verification, cloud connectors and deployment hardening.

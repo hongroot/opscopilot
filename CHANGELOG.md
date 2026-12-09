@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Kubernetes
+- Add tenant-scoped Kubernetes cluster registry storing credential references only.
+- Add read-only HTTPS REST adapter for cluster version, nodes, namespaces and pods with CA validation, tenant-hashed owner-only secret bundles, bounded responses and explicit truncation flags.
+- Add ops_viewer/ops_operator/ops_admin read permissions and ops_admin-only cluster registration/disable operations; no Kubernetes write API is exposed.
+
 ### Added
 - Next.js task center integrated with the durable task API via same-origin server routes; supports task submission, listing, cancellation requests and 5-second refresh.
 - Next.js control-plane shell with fixed navigation, global context bar, cluster empty state and explicit disconnected module states.

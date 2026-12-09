@@ -173,11 +173,13 @@ type HTTPHandler struct {
 	taskQueue string
 	logger *log.Logger
 	repository TaskRepository
+	k8s KubernetesReader
 	mux *http.ServeMux
 }
 
-func NewHTTPHandler(tc client.Client, taskQueue string, logger *log.Logger, repository TaskRepository) http.Handler {
+func NewHTTPHandler(tc client.Client, taskQueue string, logger *log.Logger, repository TaskRepository, kubernetes ...KubernetesReader) http.Handler {
 	h := &HTTPHandler{temporal: tc, taskQueue: taskQueue, logger: logger, repository: repository, mux: http.NewServeMux()}
+	if len(kubernetes)>0 { h.k8s=kubernetes[0] }
 	h.routes()
 	return securityHeaders(auditRequests(h.mux, repository))
 }
@@ -198,6 +200,12 @@ func (h *HTTPHandler) routes() {
 	h.mux.HandleFunc("POST /api/v1/policies", h.createPolicy)
 	h.mux.HandleFunc("POST /api/v1/policies/{id}/disable", h.disablePolicy)
 	h.mux.HandleFunc("POST /api/v1/policies/evaluate", h.previewPolicy)
+	h.mux.HandleFunc("GET /api/v1/kubernetes/clusters", h.listKubernetesClusters)
+	h.mux.HandleFunc("POST /api/v1/kubernetes/clusters", h.createKubernetesCluster)
+	h.mux.HandleFunc("POST /api/v1/kubernetes/clusters/{id}/disable", h.disableKubernetesCluster)
+	h.mux.HandleFunc("GET /api/v1/kubernetes/clusters/{id}/summary", h.getKubernetesSummary)
+	h.mux.HandleFunc("GET /api/v1/kubernetes/clusters/{id}/nodes", h.listKubernetesNodes)
+	h.mux.HandleFunc("GET /api/v1/kubernetes/clusters/{id}/pods", h.listKubernetesPods)
 }
 
 func (h *HTTPHandler) health(w http.ResponseWriter, r *http.Request) {

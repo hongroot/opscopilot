@@ -13,9 +13,10 @@ import (
 	"go.temporal.io/sdk/testsuite"
 	"github.com/hongroot/opscopilot/internal/auth"
 	"github.com/hongroot/opscopilot/internal/policy"
+	k8sconnector "github.com/hongroot/opscopilot/internal/connectors/kubernetes"
 )
 
-type memoryTaskRepository struct { states []TaskState; events []string; audit []AuditEvent; auditErr error; task TaskState; taskPlan TaskPlan; approvals map[string]Approval; policies map[string]policy.Rule }
+type memoryTaskRepository struct { states []TaskState; events []string; audit []AuditEvent; auditErr error; task TaskState; taskPlan TaskPlan; approvals map[string]Approval; policies map[string]policy.Rule; clusters map[string]KubernetesCluster }
 func (m *memoryTaskRepository) CreateTask(context.Context, TaskInput) error { return nil }
 func (m *memoryTaskRepository) UpdateTask(_ context.Context, _ string, state TaskState, event string) error { m.states=append(m.states,state); m.events=append(m.events,event); return nil }
 func (m *memoryTaskRepository) GetTask(_ context.Context,tenant,id string)(TaskState,error){ if m.task.ID==id && m.task.TenantID==tenant{return m.task,nil}; return TaskState{},ErrTaskNotFound }
@@ -74,6 +75,23 @@ func (m *memoryTaskRepository) ListPolicies(_ context.Context,tenant string,incl
 }
 func (m *memoryTaskRepository) DisablePolicy(_ context.Context,tenant,id string,at time.Time)error{
 	r,ok:=m.policies[id];if !ok||r.TenantID!=tenant||!r.Enabled{return ErrPolicyNotFound};r.Enabled=false;m.policies[id]=r;return nil
+}
+
+func (m *memoryTaskRepository) CreateKubernetesCluster(_ context.Context,cluster KubernetesCluster)error{
+	if m.clusters==nil{m.clusters=map[string]KubernetesCluster{}}
+	key:=cluster.TenantID+"/"+cluster.ClusterID
+	if _,ok:=m.clusters[key];ok{return errors.New("duplicate cluster")}
+	m.clusters[key]=cluster;return nil
+}
+func (m *memoryTaskRepository) ListKubernetesClusters(_ context.Context,tenant string,includeDisabled bool,limit,offset int)([]KubernetesCluster,int,error){
+	items:=[]KubernetesCluster{};for _,cluster:=range m.clusters{if cluster.TenantID==tenant&&(includeDisabled||cluster.Enabled){items=append(items,cluster)}}
+	total:=len(items);if offset>=len(items){return []KubernetesCluster{},total,nil};end:=offset+limit;if end>len(items){end=len(items)};return items[offset:end],total,nil
+}
+func (m *memoryTaskRepository) GetKubernetesCluster(_ context.Context,tenant,id string)(KubernetesCluster,error){
+	cluster,ok:=m.clusters[tenant+"/"+id];if !ok{return KubernetesCluster{},ErrKubernetesClusterNotFound};return cluster,nil
+}
+func (m *memoryTaskRepository) DisableKubernetesCluster(_ context.Context,tenant,id string,at time.Time)error{
+	key:=tenant+"/"+id;cluster,ok:=m.clusters[key];if !ok||!cluster.Enabled{return ErrKubernetesClusterNotFound};cluster.Enabled=false;cluster.DisabledAt=&at;m.clusters[key]=cluster;return nil
 }
 
 func TestValidateTaskRequest(t *testing.T) {
@@ -277,4 +295,56 @@ func TestAuditVerificationAndExportAreAdminOnly(t *testing.T) {
 	var export struct{Events []AuditEvent `json:"events"`}
 	if err:=json.Unmarshal(exported.Body.Bytes(),&export);err!=nil{t.Fatal(err)}
 	if len(export.Events)==0||export.Events[0].CanonicalPayload==""{t.Fatalf("audit export omitted canonical payload: %#v",export)}
+}
+
+
+type memoryKubernetesReader struct{}
+func (memoryKubernetesReader) Summary(_ context.Context,ref k8sconnector.ClusterRef)(k8sconnector.Summary,error){return k8sconnector.Summary{ClusterID:ref.ClusterID,ServerVersion:"v1.test"},nil}
+func (memoryKubernetesReader) ListNodes(context.Context,k8sconnector.ClusterRef,int)([]k8sconnector.Node,bool,error){return []k8sconnector.Node{{Name:"node-a",Ready:true}},true,nil}
+func (memoryKubernetesReader) ListPods(context.Context,k8sconnector.ClusterRef,string,int)([]k8sconnector.Pod,bool,error){return []k8sconnector.Pod{{Name:"pod-a",Namespace:"default",Phase:"Running"}},false,nil}
+
+func TestKubernetesClusterRegistryIsTenantScopedAndDisconnectedIsExplicit(t *testing.T) {
+	repo:=&memoryTaskRepository{}
+	handler:=NewHTTPHandler(nil,"queue",nil,repo)
+	admin:=auth.Principal{Subject:"admin",TenantID:"tenant-a",Roles:[]string{"ops_admin"}}
+	viewer:=auth.Principal{Subject:"viewer",TenantID:"tenant-a",Roles:[]string{"ops_viewer"}}
+	operator:=auth.Principal{Subject:"operator",TenantID:"tenant-a",Roles:[]string{"ops_operator"}}
+	request:=func(method,path,body string,p auth.Principal)*httptest.ResponseRecorder{
+		req:=httptest.NewRequest(method,path,strings.NewReader(body));req=req.WithContext(auth.WithPrincipal(req.Context(),p))
+		rec:=httptest.NewRecorder();handler.ServeHTTP(rec,req);return rec
+	}
+	created:=request(http.MethodPost,"/api/v1/kubernetes/clusters",`{"cluster_id":"prod-a","display_name":"Production A","credential_ref":"prod-a"}`,admin)
+	if created.Code!=http.StatusCreated{t.Fatalf("create cluster status=%d body=%s",created.Code,created.Body.String())}
+	unauthorized:=request(http.MethodPost,"/api/v1/kubernetes/clusters",`{"cluster_id":"prod-b","display_name":"Production B","credential_ref":"prod-b"}`,operator)
+	if unauthorized.Code!=http.StatusForbidden{t.Fatalf("operator cluster manage status=%d, want 403",unauthorized.Code)}
+	listed:=request(http.MethodGet,"/api/v1/kubernetes/clusters", "",viewer)
+	if listed.Code!=http.StatusOK{t.Fatalf("viewer list status=%d body=%s",listed.Code,listed.Body.String())}
+	var list struct{Clusters []KubernetesCluster `json:"clusters"`}
+	if err:=json.Unmarshal(listed.Body.Bytes(),&list);err!=nil{t.Fatal(err)}
+	if len(list.Clusters)!=1||list.Clusters[0].CredentialRef!="prod-a"{t.Fatalf("unexpected tenant cluster list: %#v",list)}
+	disconnected:=request(http.MethodGet,"/api/v1/kubernetes/clusters/prod-a/summary","",viewer)
+	if disconnected.Code!=http.StatusServiceUnavailable||!strings.Contains(disconnected.Body.String(),"kubernetes_disconnected"){t.Fatalf("disconnected connector did not fail explicitly: %d %s",disconnected.Code,disconnected.Body.String())}
+	disabled:=request(http.MethodPost,"/api/v1/kubernetes/clusters/prod-a/disable","",admin)
+	if disabled.Code!=http.StatusOK{t.Fatalf("disable cluster status=%d body=%s",disabled.Code,disabled.Body.String())}
+	hidden:=request(http.MethodGet,"/api/v1/kubernetes/clusters", "",auth.Principal{Subject:"other",TenantID:"tenant-b",Roles:[]string{"ops_admin"}})
+	var other struct{Total int `json:"total"`}
+	if err:=json.Unmarshal(hidden.Body.Bytes(),&other);err!=nil{t.Fatal(err)}
+	if other.Total!=0{t.Fatalf("cross-tenant cluster leaked: %s",hidden.Body.String())}
+}
+
+
+func TestKubernetesResourceListLimitsAndTruncation(t *testing.T) {
+	repo:=&memoryTaskRepository{clusters:map[string]KubernetesCluster{"tenant-a/cluster-a":{TenantID:"tenant-a",ClusterID:"cluster-a",DisplayName:"Cluster A",CredentialRef:"cluster-a",Enabled:true}}}
+	handler:=NewHTTPHandler(nil,"queue",nil,repo,memoryKubernetesReader{})
+	viewer:=auth.Principal{Subject:"viewer",TenantID:"tenant-a",Roles:[]string{"ops_viewer"}}
+	request:=func(path string)*httptest.ResponseRecorder{
+		req:=httptest.NewRequest(http.MethodGet,path,nil);req=req.WithContext(auth.WithPrincipal(req.Context(),viewer))
+		rec:=httptest.NewRecorder();handler.ServeHTTP(rec,req);return rec
+	}
+	nodes:=request("/api/v1/kubernetes/clusters/cluster-a/nodes")
+	if nodes.Code!=http.StatusOK||!strings.Contains(nodes.Body.String(),`"truncated":true`){t.Fatalf("default node list or truncation failed: %d %s",nodes.Code,nodes.Body.String())}
+	pods:=request("/api/v1/kubernetes/clusters/cluster-a/pods")
+	if pods.Code!=http.StatusOK||!strings.Contains(pods.Body.String(),`"truncated":false`){t.Fatalf("default pod list failed: %d %s",pods.Code,pods.Body.String())}
+	invalid:=request("/api/v1/kubernetes/clusters/cluster-a/pods?limit=101")
+	if invalid.Code!=http.StatusBadRequest{t.Fatalf("oversized list limit status=%d, want 400",invalid.Code)}
 }

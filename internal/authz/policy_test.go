@@ -61,3 +61,15 @@ func TestApprovalRevocationAndAuditReadAreAdminOnly(t *testing.T) {
 		if err:=Authorize(approver,action,"tenant-a");err==nil{t.Fatalf("approver unexpectedly allowed %s",action)}
 	}
 }
+
+
+func TestKubernetesReadAndManagementRoles(t *testing.T) {
+	viewer:=auth.Principal{Subject:"viewer",TenantID:"tenant-a",Roles:[]string{"ops_viewer"}}
+	operator:=auth.Principal{Subject:"operator",TenantID:"tenant-a",Roles:[]string{"ops_operator"}}
+	admin:=auth.Principal{Subject:"admin",TenantID:"tenant-a",Roles:[]string{"ops_admin"}}
+	if err:=Authorize(viewer,ActionK8sRead,"tenant-a");err!=nil{t.Fatalf("viewer cannot read cluster: %v",err)}
+	if err:=Authorize(operator,ActionK8sRead,"tenant-a");err!=nil{t.Fatalf("operator cannot read cluster: %v",err)}
+	if err:=Authorize(viewer,ActionK8sManage,"tenant-a");err==nil{t.Fatal("viewer unexpectedly manages clusters")}
+	if err:=Authorize(operator,ActionK8sManage,"tenant-a");err==nil{t.Fatal("operator unexpectedly manages clusters")}
+	if err:=Authorize(admin,ActionK8sManage,"tenant-a");err!=nil{t.Fatalf("admin cannot manage clusters: %v",err)}
+}

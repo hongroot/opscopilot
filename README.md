@@ -86,7 +86,7 @@ The default `K8S_CREDENTIALS_DIR` is `/var/run/secrets/opscopilot/kubernetes`. M
 }
 ```
 
-Provision the bundle out-of-band; never paste the token into a task or chat. The API server must be an HTTPS origin and its CA is verified. The connector disables redirects, limits response sizes, uses bounded GET requests only and has no Kubernetes create/update/patch/delete methods.
+Provision the bundle out-of-band; never paste the token into a task or chat. The API server must be an HTTPS origin and its CA is verified. For short-lived ServiceAccount tokens, provision/rotate the bundle with your secret-management process (for example, a controlled `kubectl create token opscopilot-readonly -n opscopilot-system` flow); the connector reloads the bundle on each request. The connector disables redirects, limits response sizes, uses bounded GET requests only and has no Kubernetes create/update/patch/delete methods.
 
 The ServiceAccount should have only the following cluster-wide read permissions for this initial adapter:
 

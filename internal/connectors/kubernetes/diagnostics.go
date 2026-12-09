@@ -105,7 +105,7 @@ type pvcList struct {
 
 func resourceCollectionPath(base,namespace,resource string) (string,error) {
 	if namespace=="" { return base+"/"+resource,nil }
-	if len(namespace)>63||!namespacePattern.MatchString(namespace) { return "",fmt.Errorf("invalid Kubernetes namespace") }
+	if len(namespace)>63||!namespacePattern.MatchString(namespace) { return "",ErrInvalidNamespace }
 	return base+"/namespaces/"+url.PathEscape(namespace)+"/"+resource,nil
 }
 

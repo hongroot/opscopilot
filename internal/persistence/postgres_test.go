@@ -79,3 +79,27 @@ func TestAuditLedgerHashChainAndAppendOnly(t *testing.T) {
 	if previous=="" || hash=="" || previous==hash { t.Fatalf("invalid hash chain previous=%q current=%q",previous,hash) }
 	if _,err:=repo.db.ExecContext(ctx,`UPDATE audit_events SET outcome='tampered' WHERE tenant_id=$1`,tenant);err==nil{t.Fatal("audit ledger accepted UPDATE; expected append-only trigger to reject it")}
 }
+
+
+func TestApprovalPersistenceEnforcesTenantAndTwoPersonDecision(t *testing.T) {
+	dsn:=os.Getenv("DATABASE_URL")
+	if dsn=="" { t.Skip("DATABASE_URL is not set; PostgreSQL integration test skipped") }
+	ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel()
+	repo,err:=OpenPostgres(ctx,dsn);if err!=nil{t.Fatal(err)};defer repo.Close()
+	now:=time.Now().UTC()
+	tenant:="approval-tenant-"+fmt.Sprint(now.UnixNano())
+	taskID:="approval-task-"+fmt.Sprint(now.UnixNano())
+	in:=app.TaskInput{TenantID:tenant,CreatedBySubject:"requester",ID:taskID,Type:"change",Description:"controlled deployment change",CreatedAt:now}
+	if err:=repo.CreateTask(ctx,in);err!=nil{t.Fatal(err)}
+	a:=app.Approval{ID:"approval-"+fmt.Sprint(now.UnixNano()),TenantID:tenant,TaskID:taskID,Requester:"requester",RiskLevel:"high",Rationale:"review change plan",Status:app.ApprovalPending,RequestedAt:now,ExpiresAt:now.Add(time.Minute)}
+	if err:=repo.CreateApproval(ctx,a);err!=nil{t.Fatalf("create approval: %v",err)}
+	if _,err:=repo.GetApproval(ctx,"other-tenant",a.ID);err!=app.ErrApprovalNotFound{t.Fatalf("cross-tenant read err=%v",err)}
+	if err:=repo.CreateApproval(ctx,app.Approval{ID:a.ID+"-duplicate",TenantID:tenant,TaskID:taskID,Requester:"requester",RiskLevel:"high",Rationale:"duplicate",Status:app.ApprovalPending,RequestedAt:now,ExpiresAt:now.Add(time.Minute)});err==nil{t.Fatal("second pending approval for same task was accepted")}
+	approved,err:=repo.DecideApproval(ctx,tenant,a.ID,"independent-reviewer",app.ApprovalApproved,"reviewed rollback and evidence",time.Now().UTC())
+	if err!=nil{t.Fatalf("independent decision: %v",err)}
+	if approved.Status!=app.ApprovalApproved||approved.Approver!="independent-reviewer"{t.Fatalf("unexpected approval decision: %#v",approved)}
+	if _,err:=repo.DecideApproval(ctx,tenant,a.ID,"another-reviewer",app.ApprovalRejected,"changed mind",time.Now().UTC());err!=app.ErrApprovalConflict{t.Fatalf("second decision err=%v, want conflict",err)}
+	var status string
+	if err:=repo.db.QueryRowContext(ctx,`SELECT status FROM task_approvals WHERE tenant_id=$1 AND id=$2`,tenant,a.ID).Scan(&status);err!=nil{t.Fatal(err)}
+	if status!=app.ApprovalApproved{t.Fatalf("persisted status=%q",status)}
+}

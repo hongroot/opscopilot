@@ -185,6 +185,10 @@ func TestChangeApprovalRequiresIndependentApprover(t *testing.T) {
 	if self.Code!=http.StatusForbidden {t.Fatalf("self approval status=%d, want 403",self.Code)}
 	viewer:=request(http.MethodPost,"/api/v1/approvals/"+payload.Approval.ID+"/decision",`{"decision":"approve","reason":"looks fine"}`,auth.Principal{Subject:"viewer",TenantID:"tenant-a",Roles:[]string{"ops_viewer"}})
 	if viewer.Code!=http.StatusForbidden {t.Fatalf("viewer decision status=%d, want 403",viewer.Code)}
+	repo.taskPlan.Digest=strings.Repeat("b",64)
+	changed:=request(http.MethodPost,"/api/v1/approvals/"+payload.Approval.ID+"/decision",`{"decision":"approve","reason":"reviewed"}`,approver)
+	if changed.Code!=http.StatusConflict{t.Fatalf("changed plan decision status=%d, want 409",changed.Code)}
+	repo.taskPlan.Digest=strings.Repeat("a",64)
 	decided:=request(http.MethodPost,"/api/v1/approvals/"+payload.Approval.ID+"/decision",`{"decision":"approve","reason":"Reviewed evidence and rollback plan"}`,approver)
 	if decided.Code!=http.StatusOK {t.Fatalf("approver decision status=%d body=%s",decided.Code,decided.Body.String())}
 	var final struct{Approval Approval `json:"approval"`;ExecutionStatus string `json:"execution_status"`}

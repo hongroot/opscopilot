@@ -15,11 +15,12 @@ import (
 	"github.com/hongroot/opscopilot/internal/policy"
 )
 
-type memoryTaskRepository struct { states []TaskState; events []string; audit []AuditEvent; auditErr error; task TaskState; approvals map[string]Approval; policies map[string]policy.Rule }
+type memoryTaskRepository struct { states []TaskState; events []string; audit []AuditEvent; auditErr error; task TaskState; taskPlan TaskPlan; approvals map[string]Approval; policies map[string]policy.Rule }
 func (m *memoryTaskRepository) CreateTask(context.Context, TaskInput) error { return nil }
 func (m *memoryTaskRepository) UpdateTask(_ context.Context, _ string, state TaskState, event string) error { m.states=append(m.states,state); m.events=append(m.events,event); return nil }
 func (m *memoryTaskRepository) GetTask(_ context.Context,tenant,id string)(TaskState,error){ if m.task.ID==id && m.task.TenantID==tenant{return m.task,nil}; return TaskState{},ErrTaskNotFound }
 func (m *memoryTaskRepository) ListTasks(context.Context,string,int,int)([]TaskState,int,error){ return nil,0,nil }
+func (m *memoryTaskRepository) GetTaskPlan(_ context.Context,tenant,id string)(TaskPlan,error){if m.taskPlan.TenantID==tenant&&m.taskPlan.TaskID==id{return m.taskPlan,nil};return TaskPlan{},ErrTaskNotFound}
 func (m *memoryTaskRepository) AppendAudit(_ context.Context,e AuditEvent) error { if m.auditErr!=nil{return m.auditErr}; m.audit=append(m.audit,e); return nil }
 func (m *memoryTaskRepository) CreateApproval(_ context.Context,a Approval) error {
 	if m.approvals==nil { m.approvals=map[string]Approval{} }
@@ -31,10 +32,11 @@ func (m *memoryTaskRepository) GetApproval(_ context.Context,tenant,id string)(A
 	if a.Status==ApprovalPending && !time.Now().Before(a.ExpiresAt){a.Status=ApprovalExpired;m.approvals[id]=a}
 	return a,nil
 }
-func (m *memoryTaskRepository) DecideApproval(_ context.Context,tenant,id,approver,status,reason string,now time.Time)(Approval,error){
+func (m *memoryTaskRepository) DecideApproval(_ context.Context,tenant,id,approver,status,reason,digest string,now time.Time)(Approval,error){
 	a,err:=m.GetApproval(context.Background(),tenant,id);if err!=nil{return a,err}
 	if a.Status!=ApprovalPending{return a,ErrApprovalConflict}
 	if approver==a.Requester{return a,errors.New("self approval")}
+	if digest!=a.PlanDigest{return a,ErrApprovalPlanChanged}
 	a.Status=status;a.Approver=approver;a.DecisionReason=reason;a.DecidedAt=&now;m.approvals[id]=a;return a,nil
 }
 func (m *memoryTaskRepository) ListApprovals(_ context.Context,tenant,status string,limit,offset int)([]Approval,int,error){
@@ -166,7 +168,7 @@ func TestTaskAPIFailsClosedWhenAuditLedgerUnavailable(t *testing.T) {
 
 
 func TestChangeApprovalRequiresIndependentApprover(t *testing.T) {
-	repo:=&memoryTaskRepository{task:TaskState{TenantID:"tenant-a",ID:"task-change",Type:"change",Status:TaskStatusBlocked}}
+	repo:=&memoryTaskRepository{taskPlan:TaskPlan{TenantID:"tenant-a",TaskID:"task-change",Type:"change",Digest:strings.Repeat("a",64)}}
 	handler:=NewHTTPHandler(nil,"queue",nil,repo)
 	request:=func(method,path,body string,p auth.Principal)*httptest.ResponseRecorder{
 		req:=httptest.NewRequest(method,path,strings.NewReader(body));req=req.WithContext(auth.WithPrincipal(req.Context(),p))
@@ -178,7 +180,7 @@ func TestChangeApprovalRequiresIndependentApprover(t *testing.T) {
 	if created.Code!=http.StatusCreated {t.Fatalf("request approval status=%d body=%s",created.Code,created.Body.String())}
 	var payload struct{Approval Approval `json:"approval"`}
 	if err:=json.Unmarshal(created.Body.Bytes(),&payload);err!=nil{t.Fatal(err)}
-	if payload.Approval.RiskLevel!="high"||payload.Approval.Status!=ApprovalPending{t.Fatalf("unexpected approval: %#v",payload.Approval)}
+	if payload.Approval.RiskLevel!="high"||payload.Approval.RiskTier!="L2"||payload.Approval.PlanDigest!=strings.Repeat("a",64)||payload.Approval.Status!=ApprovalPending{t.Fatalf("unexpected approval: %#v",payload.Approval)}
 	self:=request(http.MethodPost,"/api/v1/approvals/"+payload.Approval.ID+"/decision",`{"decision":"approve","reason":"looks fine"}`,auth.Principal{Subject:"requester",TenantID:"tenant-a",Roles:[]string{"ops_admin"}})
 	if self.Code!=http.StatusForbidden {t.Fatalf("self approval status=%d, want 403",self.Code)}
 	viewer:=request(http.MethodPost,"/api/v1/approvals/"+payload.Approval.ID+"/decision",`{"decision":"approve","reason":"looks fine"}`,auth.Principal{Subject:"viewer",TenantID:"tenant-a",Roles:[]string{"ops_viewer"}})

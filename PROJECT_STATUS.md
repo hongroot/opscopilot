@@ -54,13 +54,13 @@ Not yet implemented:
 - REAL: API, Temporal integration, PostgreSQL persistence, task UI and OIDC verification middleware code.
 - DEVELOPMENT ONLY: fixed local developer principal when AUTH_MODE=development.
 - DISCONNECTED: no cloud/Kubernetes connector credentials or endpoints are configured.
-- TODO: execution-time policy enforcement with trusted inventory, L0–L3 risk levels, canonical plan/resource digest binding, audit retention/export, external WORM archival, Temporal server recovery and real infrastructure adapters.
+- TODO: execution-time policy enforcement with trusted inventory, connector-resolved execution-plan digest binding, approval revocation, audit retention/export, external WORM archival, Temporal server recovery and real infrastructure adapters.
 - REAL: tenant-scoped change approval APIs bind decisions to an immutable SHA-256 task-intent digest; independent approver role, expiry and L2 classification are enforced. Approval does not execute changes.
 - SIMULATED: no live infrastructure metrics or cloud state are presented as real.
 
 ## Next actions
 1. Bind policy evaluation to connector-verified inventory and canonical execution-plan digests; add L3 allowlist registry and pre-execution policy revalidation.
 2. Add audit retention/export, external WORM archival and independent hash-chain verification.
-3. Bind approval to a canonical plan/resource digest and revalidate policy immediately before execution; keep writes blocked until then.
+3. Add approval revocation and bind approval to the connector-resolved execution-plan/resource digest; revalidate policy immediately before execution and keep writes blocked until then.
 4. Verify Temporal server process restart/recovery and production persistence.
 5. Add a real read-only Kubernetes connector with end-to-end diagnostic verification.

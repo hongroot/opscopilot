@@ -19,7 +19,9 @@
 - Add ops_admin-only policy create/list/disable APIs, immutable rule persistence and an explicitly advisory preview endpoint.
 
 ### Approval
-- Add tenant-scoped change approval request/list/decision APIs with high-risk default classification, separate requester/approver roles, self-approval prevention, 30-minute expiry and immutable decision records.
+- Add tenant-scoped change approval request/list/decision APIs with L2 default classification, separate requester/approver roles, self-approval prevention and 30-minute expiry.
+- Hash immutable task intent at creation, bind approval records to the SHA-256 digest and recheck it transactionally before decisions.
+- Add deterministic L0–L3 risk classification; L3 requires trusted allowlist, rollback and single-resource scope checks and never enables execution.
 - Approval decisions are recorded only; no infrastructure execution is enabled.
 
 ### Authorization

@@ -113,7 +113,7 @@ export default function KubernetesPage(){
         <Link href="/" className="task-back"><ArrowLeft size={15}/> 返回控制台</Link>
         <div className="eyebrow">OPS AGENT 4.0 / M7</div>
         <h1>Kubernetes 运维中心</h1>
-        <p>租户隔离的集群注册与只读资源发现 · 数据来自真实 Kubernetes API</p>
+        <p>租户隔离的集群注册与只读资源发现 · 数据来自真实 Kubernetes API · 注册/停用仅 ops_admin 可执行</p>
       </div>
       <div className="k8s-header-actions">
         <Link href="/tasks" className="button secondary">云端任务中心</Link>

@@ -38,7 +38,7 @@ Implemented in the current tenant-isolation slice:
 
 Not yet implemented:
 - Execution-time enforcement using trusted inventory attributes and canonical plan/resource digest binding; current ABAC evaluation endpoint is explicitly advisory-only.
-- Audit export, retention policy, external immutable/WORM archival and chain verification tooling.
+- External WORM archival, retention policy, external trust anchors and key separation.
 - Deterministic L0–L3 task risk classifier is implemented; trusted inventory integration, execution-time policy enforcement and verified L3 allowlist registry remain incomplete.
 - Real cloud/Kubernetes connectors and isolated execution adapters.
 - Compose E2E now restarts the Temporal dev server process with a persistent SQLite volume while a workflow is queued, then verifies the same workflow resumes after the server and worker return.
@@ -47,7 +47,7 @@ Not yet implemented:
 
 ## Verification
 - Previous baseline commit `6a79e612`: Go CI, Web CI and Compose E2E passed.
-- PR #5 adds ABAC policy rules and administration; final-head Go CI and Compose E2E are the release gates for this slice.
+- PR #7 adds approval revocation and canonical-payload audit verification/export; Go CI and Compose E2E passed on its final head.
 - Compose development mode is explicitly set in docker-compose.yml; it is not suitable for production exposure.
 
 ## Truth labels
@@ -62,7 +62,7 @@ Not yet implemented:
 
 ## Next actions
 1. Bind policy evaluation to connector-verified inventory and canonical execution-plan digests; add L3 allowlist registry and pre-execution policy revalidation.
-2. Add audit retention/export, external WORM archival and independent hash-chain verification.
-3. Add approval revocation and bind approval to the connector-resolved execution-plan/resource digest; revalidate policy immediately before execution and keep writes blocked until then.
+2. Add external WORM archival, retention policy, key separation and independently held audit trust anchors.
+3. Bind approval to the connector-resolved execution-plan/resource digest; revalidate policy immediately before execution and keep writes blocked until then.
 4. Replace development Temporal SQLite with a production-supported Temporal deployment and validate HA, persistence, backups and recovery.
 5. Add a real read-only Kubernetes connector with end-to-end diagnostic verification.

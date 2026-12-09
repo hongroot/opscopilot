@@ -26,7 +26,7 @@ func writeDiagnosticBundle(t *testing.T,root,tenant,ref,serverURL string,certDER
 func TestReadOnlyEventsWorkloadsPVCAndDiagnostics(t *testing.T){
 	mux:=http.NewServeMux()
 	mux.HandleFunc("/api/v1/nodes",func(w http.ResponseWriter,r *http.Request){_,_=w.Write([]byte(`{"metadata":{},"items":[{"metadata":{"name":"node-b"},"status":{"conditions":[{"type":"Ready","status":"False"}]}}]}`))})
-	mux.HandleFunc("/api/v1/pods",func(w http.ResponseWriter,r *http.Request){_,_=w.Write([]byte(`{"metadata":{},"items":[{"metadata":{"name":"api-0","namespace":"production"},"spec":{"nodeName":"node-b"},"status":{"phase":"Failed","containerStatuses":[{"restartCount":12}]}}]}`))})
+	mux.HandleFunc("/api/v1/pods",func(w http.ResponseWriter,r *http.Request){_,_=w.Write([]byte(`{"metadata":{},"items":[{"metadata":{"name":"api-0","namespace":"production"},"spec":{"nodeName":"node-b"},"status":{"phase":"Failed","containerStatuses":[{"name":"api","restartCount":12,"state":{"waiting":{"reason":"CrashLoopBackOff","message":"retry password=do-not-leak"}}},{"name":"sidecar","restartCount":0,"lastTerminationState":{"terminated":{"reason":"OOMKilled","exitCode":137}}}]}}]}`))})
 	mux.HandleFunc("/api/v1/events",func(w http.ResponseWriter,r *http.Request){_,_=w.Write([]byte(`{"metadata":{"continue":"next-page"},"items":[{"metadata":{"name":"mount-failed","namespace":"production"},"involvedObject":{"kind":"Pod","name":"api-0"},"type":"Warning","reason":"FailedMount","message":"volume mount failed password=do-not-leak","count":3}]}`))})
 	mux.HandleFunc("/apis/apps/v1/deployments",func(w http.ResponseWriter,r *http.Request){_,_=w.Write([]byte(`{"metadata":{},"items":[{"metadata":{"name":"api","namespace":"production"},"spec":{"replicas":2},"status":{"readyReplicas":0,"availableReplicas":0,"updatedReplicas":1}}]}`))})
 	mux.HandleFunc("/apis/apps/v1/statefulsets",func(w http.ResponseWriter,r *http.Request){_,_=w.Write([]byte(`{"metadata":{},"items":[]}`))})
@@ -48,7 +48,7 @@ func TestReadOnlyEventsWorkloadsPVCAndDiagnostics(t *testing.T){
 	report,err:=connector.Diagnostics(context.Background(),ref,"",100)
 	if err!=nil{t.Fatal(err)}
 	codes:=map[string]bool{};for _,finding:=range report.Findings{codes[finding.Code]=true}
-	for _,code:=range []string{"NODE_NOT_READY","POD_FAILED","CONTAINER_RESTARTS_HIGH","K8S_WARNING_EVENT","WORKLOAD_REPLICAS_UNREADY","PVC_NOT_BOUND"}{if !codes[code]{t.Fatalf("diagnostic finding %s missing: %#v",code,report.Findings)}}
+	for _,code:=range []string{"NODE_NOT_READY","POD_FAILED","CONTAINER_RESTARTS_HIGH","CONTAINER_CRASH_LOOP","CONTAINER_OOM_KILLED","K8S_WARNING_EVENT","WORKLOAD_REPLICAS_UNREADY","PVC_NOT_BOUND"}{if !codes[code]{t.Fatalf("diagnostic finding %s missing: %#v",code,report.Findings)}}
 	if !report.Truncated{t.Fatal("event continuation did not propagate to report")}
 	for _,finding:=range report.Findings{if strings.Contains(finding.Evidence,"do-not-leak"){t.Fatalf("diagnostic evidence leaked event secret: %#v",finding)}}
 }

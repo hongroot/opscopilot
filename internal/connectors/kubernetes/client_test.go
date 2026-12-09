@@ -62,10 +62,12 @@ func TestCredentialBundleMustBeOwnerOnly(t *testing.T) {
 }
 
 func TestAPIServerMustUseHTTPSOrigin(t *testing.T) {
-	connector:=NewConnector(t.TempDir())
-	for _,server:=range []string{"http://127.0.0.1:8080","https://user:pass@example.com","https://example.com/path","https://example.com?token=x"}{
-		bundle:=CredentialBundle{APIServer:server,BearerToken:"token",CAPEM:"invalid"}
-		if _,err:=connector.httpClient(bundle);err==nil{t.Fatalf("invalid CA accepted for %s",server)}
-		if _,err:=connector.loadBundle(ClusterRef{TenantID:"tenant",CredentialRef:"missing"});err==nil{t.Fatal("missing credential unexpectedly loaded")}
+	server:=httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){}));defer server.Close()
+	ca:=pem.EncodeToMemory(&pem.Block{Type:"CERTIFICATE",Bytes:server.Certificate().Raw})
+	valid:=CredentialBundle{APIServer:server.URL,BearerToken:"token",CAPEM:string(ca)}
+	if err:=validateBundle(valid);err!=nil{t.Fatalf("valid HTTPS origin rejected: %v",err)}
+	for _,apiServer:=range []string{"http://127.0.0.1:8080","https://user:pass@example.com","https://example.com/path","https://example.com?token=x"}{
+		bundle:=valid;bundle.APIServer=apiServer
+		if err:=validateBundle(bundle);err==nil{t.Fatalf("invalid API server accepted: %s",apiServer)}
 	}
 }

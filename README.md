@@ -99,6 +99,8 @@ rules:
   - apiGroups: [""]
     resources: ["nodes", "namespaces", "pods"]
     verbs: ["get", "list"]
+  - nonResourceURLs: ["/version"]
+    verbs: ["get"]
 ---
 apiVersion: v1
 kind: ServiceAccount

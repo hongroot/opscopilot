@@ -24,7 +24,7 @@ func (m *memoryTaskRepository) GetTaskPlan(_ context.Context,tenant,id string)(T
 func (m *memoryTaskRepository) AppendAudit(_ context.Context,e AuditEvent) error {
 	if m.auditErr!=nil{return m.auditErr}
 	e.ID=int64(len(m.audit)+1)
-	if len(m.audit)>0{e.PreviousHash=m.audit[len(m.audit)-1].EventHash}
+	for i:=len(m.audit)-1;i>=0;i--{if m.audit[i].TenantID==e.TenantID{e.PreviousHash=m.audit[i].EventHash;break}}
 	if e.CreatedAt.IsZero(){e.CreatedAt=time.Now().UTC()}
 	e.CanonicalPayload,_=CanonicalAuditPayload(e)
 	e.EventHash,_=ComputeAuditEventHash(e)

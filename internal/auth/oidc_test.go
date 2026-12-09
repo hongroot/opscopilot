@@ -1,13 +1,14 @@
 package auth
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 )
 
 func TestDevelopmentModeInjectsExplicitLocalIdentity(t *testing.T) {
-	middleware, err := NewMiddleware(t.Context(), "development", "", "")
+	middleware, err := NewMiddleware(context.Background(), "development", "", "")
 	if err != nil { t.Fatal(err) }
 	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, ok := FromContext(r.Context())
@@ -20,11 +21,11 @@ func TestDevelopmentModeInjectsExplicitLocalIdentity(t *testing.T) {
 }
 
 func TestOIDCModeRequiresIssuerAndAudience(t *testing.T) {
-	_, err := NewMiddleware(t.Context(), "oidc", "", "")
+	_, err := NewMiddleware(context.Background(), "oidc", "", "")
 	if err == nil { t.Fatal("expected missing OIDC configuration to fail closed") }
 }
 
 func TestUnknownAuthModeFailsClosed(t *testing.T) {
-	_, err := NewMiddleware(t.Context(), "none", "", "")
+	_, err := NewMiddleware(context.Background(), "none", "", "")
 	if err == nil { t.Fatal("expected unknown auth mode to fail closed") }
 }

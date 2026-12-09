@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/hongroot/opscopilot/internal/auth"
@@ -34,7 +35,7 @@ func (w *auditResponseWriter) Write(p []byte)(int,error) { if w.status==0 { w.st
 func auditRequests(next http.Handler, repository AuditRepository) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		principal,ok:=auth.FromContext(r.Context())
-		if !ok || principal.TenantID=="" || principal.Subject=="" || r.URL.Path!="/healthz" && len(r.URL.Path)<9 {
+		if !ok || principal.TenantID=="" || principal.Subject=="" || r.URL.Path!="/healthz" && !strings.HasPrefix(r.URL.Path,"/api/v1/") {
 			next.ServeHTTP(w,r); return
 		}
 		event:=AuditEvent{TenantID:principal.TenantID,ActorSubject:principal.Subject,Action:r.Method,Outcome:"attempt",ResourcePath:r.URL.Path,CreatedAt:time.Now().UTC()}

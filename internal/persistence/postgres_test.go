@@ -63,3 +63,19 @@ func TestConcurrentStartupMigrations(t *testing.T) {
 		if err := <-errs; err != nil { t.Fatalf("concurrent OpenPostgres failed: %v", err) }
 	}
 }
+
+func TestAuditLedgerHashChainAndAppendOnly(t *testing.T) {
+	dsn:=os.Getenv("DATABASE_URL")
+	if dsn=="" { t.Skip("DATABASE_URL is not set; PostgreSQL integration test skipped") }
+	ctx,cancel:=context.WithTimeout(context.Background(),15*time.Second);defer cancel()
+	repo,err:=OpenPostgres(ctx,dsn);if err!=nil{t.Fatal(err)};defer repo.Close()
+	tenant:=fmt.Sprintf("audit-tenant-%d",time.Now().UnixNano())
+	first:=app.AuditEvent{TenantID:tenant,ActorSubject:"subject-a",Action:"GET /api/v1/tasks",Outcome:"attempt",ResourcePath:"/api/v1/tasks",CreatedAt:time.Now().UTC()}
+	if err:=repo.AppendAudit(ctx,first);err!=nil{t.Fatalf("append first audit event: %v",err)}
+	second:=first;second.Outcome="success";second.HTTPStatus=200;second.CreatedAt=time.Now().UTC()
+	if err:=repo.AppendAudit(ctx,second);err!=nil{t.Fatalf("append second audit event: %v",err)}
+	var previous,hash string
+	if err:=repo.db.QueryRowContext(ctx,`SELECT previous_hash,event_hash FROM audit_events WHERE tenant_id=$1 ORDER BY id DESC LIMIT 1`,tenant).Scan(&previous,&hash);err!=nil{t.Fatal(err)}
+	if previous=="" || hash=="" || previous==hash { t.Fatalf("invalid hash chain previous=%q current=%q",previous,hash) }
+	if _,err:=repo.db.ExecContext(ctx,`UPDATE audit_events SET outcome='tampered' WHERE tenant_id=$1`,tenant);err==nil{t.Fatal("audit ledger accepted UPDATE; expected append-only trigger to reject it")}
+}

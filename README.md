@@ -73,7 +73,7 @@ API endpoints:
 - `GET /api/v1/kubernetes/clusters` — list clusters in the authenticated tenant.
 - `GET /api/v1/kubernetes/clusters/{id}/summary` — live server version, node/namespace/pod counts and pod phases.
 - `GET /api/v1/kubernetes/clusters/{id}/nodes` and `/pods` — bounded read-only resource lists with a `truncated` indicator.
-- `GET /api/v1/kubernetes/clusters/{id}/events`, `/workloads` and `/storage` — Warning events, Deployments/StatefulSets/DaemonSets and PVCs.
+- `GET /api/v1/kubernetes/clusters/{id}/events`, `/workloads` and `/storage` — Kubernetes events (Normal/Warning), Deployments/StatefulSets/DaemonSets and PVCs; diagnostics separately prioritizes Warning events.
 - `GET /api/v1/kubernetes/clusters/{id}/diagnostics` — deterministic rule findings for NotReady nodes, failed/pending pods, repeated restarts, Warning events, unready workloads and unbound PVCs.
 - `POST /api/v1/kubernetes/clusters/{id}/disable` — disable a cluster registration (ops_admin only).
 

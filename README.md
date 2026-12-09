@@ -87,6 +87,6 @@ npm run build
 
 ## Important
 
-The Compose topology uses a local-development PostgreSQL password (`opscopilot_dev`) and Temporal's development server. Replace development credentials before any shared environment. The task database stores task metadata and an append-only event timeline; it does not yet provide tenant isolation or user identity binding.
+The Compose topology uses a local-development PostgreSQL password (`opscopilot_dev`) and Temporal's development server. Replace development credentials before any shared environment. The task database stores tenant-scoped task metadata and tenant-tagged event history, with creator subject attribution. OIDC-backed requests are tenant-filtered; role-to-action authorization is enforced for task operations. Request audit intents/outcomes are written to a per-tenant SHA-256 hash chain, and the database rejects audit-row updates/deletes. Fine-grained project/environment ABAC, external immutable audit archival and retention controls remain in progress.
 
-The Compose topology uses Temporal's development server and is not production deployment architecture. Before exposing the API outside a trusted development network, implement OIDC authentication, tenant isolation, RBAC/ABAC, rate limiting, durable audit storage, secrets management, and production Temporal persistence.
+The Compose topology uses Temporal's development server and is not production deployment architecture. The Compose topology remains development-only. Before production exposure, complete fine-grained ABAC, rate limiting, tamper-evident audit storage, approval/policy lifecycle, Vault/KMS integration, production Temporal persistence, real connector security and deployment hardening.

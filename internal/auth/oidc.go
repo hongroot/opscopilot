@@ -23,6 +23,12 @@ func FromContext(ctx context.Context) (Principal, bool) {
 	return p, ok
 }
 
+// WithPrincipal attaches a verified principal to a context. It is intended for
+// trusted middleware composition and tests; never populate it from request data.
+func WithPrincipal(ctx context.Context, p Principal) context.Context {
+	return context.WithValue(ctx, contextKey{}, p)
+}
+
 // NewMiddleware validates bearer tokens against the configured OIDC issuer and audience.
 // Development identity is available only when explicitly selected by AUTH_MODE=development.
 func NewMiddleware(ctx context.Context, mode, issuer, audience string) (func(http.Handler) http.Handler, error) {
@@ -30,7 +36,7 @@ func NewMiddleware(ctx context.Context, mode, issuer, audience string) (func(htt
 		return func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				p := Principal{Subject: "local-developer", TenantID: "local-development", Roles: []string{"developer"}}
-				next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), contextKey{}, p)))
+				next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), p)))
 			})
 		}, nil
 	}

@@ -25,11 +25,13 @@
 - [x] OIDC issuer/signature/audience verification middleware and required tenant claim extraction implemented.
 - [x] Development identity is explicit and unknown auth modes fail closed.
 - [x] Tenant-scoped task/event persistence and tenant-filtered repository/API methods.
-- [ ] RBAC/ABAC role-to-action authorization tests (tenant boundary tests are included with persistence integration tests).
-- [ ] Authentication-bound audit identity and tamper-evident audit retention.
+- [x] RBAC role-to-action authorization and tenant attribute enforcement with deny-by-default tests.
+- [ ] Fine-grained ABAC conditions for project, environment, cluster and resource labels.
+- [x] Authentication-bound request audit identity, per-tenant SHA-256 hash chain and database append-only trigger.
+- [ ] Audit retention/export, external WORM archival and chain verification tooling.
 - [ ] Approval and policy lifecycle.
 - [ ] Real Temporal server process restart/recovery test.
 - [ ] Production-grade runtime/deployment hardening.
 - [ ] Real read-only cloud/Kubernetes connector and end-to-end diagnostic verification.
 
-OIDC identity verification and tenant filtering are now implemented as separate controls. M1 remains IN_PROGRESS until RBAC/ABAC authorization, audit, approval, Temporal server recovery and a real read-only connector are implemented and verified.
+OIDC identity verification, tenant filtering and baseline RBAC are implemented as separate controls. M1 remains IN_PROGRESS until fine-grained ABAC, audit retention/export, approval, Temporal server recovery, production hardening and a real read-only connector are implemented and verified.

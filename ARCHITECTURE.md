@@ -28,7 +28,7 @@ Go Temporal Worker
 Safe task activity (blocked until an approved connector is configured)
 ```
 
-Temporal is the durable workflow authority for this initial slice. The task center calls the Go API through Next.js same-origin route handlers, avoiding browser CORS coupling. The API does not execute infrastructure commands. Every task API request derives tenant and subject from the verified OIDC principal; repository reads and writes include tenant_id in their predicates. Workflow inputs carry the verified tenant scope so worker activities cannot fall back to global task updates. Existing rows are isolated under a legacy-only tenant during migration. The M1 activity intentionally returns a blocked state with an explicit explanation because cloud connectors, policy checks, approval, and executor isolation have not yet been implemented.
+Temporal is the durable workflow authority for this initial slice. The task center calls the Go API through Next.js same-origin route handlers, avoiding browser CORS coupling. The API does not execute infrastructure commands. Every task API request derives tenant, subject and roles from the verified OIDC principal; role-to-action authorization denies unknown roles by default, and repository reads and writes include tenant_id in their predicates. Current attribute-based enforcement covers tenant identity; project/environment/cluster/resource ABAC policies remain future work. Workflow inputs carry the verified tenant scope so worker activities cannot fall back to global task updates. Existing rows are isolated under a legacy-only tenant during migration. The M1 activity intentionally returns a blocked state with an explicit explanation because cloud connectors, policy checks, approval, and executor isolation have not yet been implemented.
 
 ## Target architecture
 
@@ -43,9 +43,14 @@ Temporal is the durable workflow authority for this initial slice. The task cent
 - Agent connectivity: MCP Gateway and A2A Federation.
 - Memory and evolution: four-tier memory, compression, signed Skill Registry, evaluation and controlled promotion.
 
+## Audit ledger
+
+Authenticated API requests first append a tenant-scoped audit intent before the handler is allowed to proceed. The outcome is appended after the response. Events are serialized per tenant and SHA-256 chained to the prior event; PostgreSQL rejects UPDATE/DELETE. This is tamper-evident application audit, not a substitute for external WORM storage, key separation, retention controls or independent chain verification.
+
 ## Security invariants
 
 1. No arbitrary shell or Kubernetes write endpoint is exposed.
+2. Task APIs require explicit role permissions; viewer roles cannot create or cancel tasks.
 2. No cloud credential is accepted in task payloads.
 3. Task descriptions and parameters are untrusted input.
 4. A2A delegation must never expand the caller's permissions.

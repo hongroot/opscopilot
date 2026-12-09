@@ -14,6 +14,11 @@
 - OIDC middleware validates issuer, token signature and audience, then extracts subject, required tenant_id and roles.
 - Explicit development-only local identity mode; production OIDC mode requires issuer and audience.
 
+### Authorization
+- Add deny-by-default role-to-action policy for task read/list, create, cancellation and health access.
+- Enforce tenant attribute matching in authorization and preserve tenant-scoped repository predicates; add role matrix and API denial tests.
+- Add fail-closed request audit middleware, per-tenant SHA-256 hash-chained PostgreSQL audit records and append-only database trigger; test hash linkage, denied requests and audit outage behavior.
+
 ### Tenant isolation
 - Add migration 002 to attach tenant ownership and creator subject to tasks and tenant IDs to task events; legacy rows are isolated under `legacy-unscoped`.
 - Require tenant scope for task create/list/get/cancel and workflow activity persistence; add cross-tenant isolation integration assertions.

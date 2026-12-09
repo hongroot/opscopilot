@@ -47,7 +47,7 @@ Not yet implemented:
 
 ## Verification
 - Previous baseline commit `6a79e612`: Go CI, Web CI and Compose E2E passed.
-- OIDC and tenant-isolation implementation are under active CI verification; do not treat the latest run as passed until workflow conclusions are green.
+- PR #5 adds ABAC policy rules and administration; final-head Go CI and Compose E2E are the release gates for this slice.
 - Compose development mode is explicitly set in docker-compose.yml; it is not suitable for production exposure.
 
 ## Truth labels
@@ -59,7 +59,7 @@ Not yet implemented:
 - SIMULATED: no live infrastructure metrics or cloud state are presented as real.
 
 ## Next actions
-1. Complete fine-grained project/environment/cluster/resource ABAC and general L0–L3 policy evaluation.
+1. Bind policy evaluation to trusted inventory/resource attributes and canonical plan digests; implement L0–L3 risk evaluation and pre-execution revalidation.
 2. Add audit retention/export, external WORM archival and independent hash-chain verification.
 3. Bind approval to a canonical plan/resource digest and revalidate policy immediately before execution; keep writes blocked until then.
 4. Verify Temporal server process restart/recovery and production persistence.

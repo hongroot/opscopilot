@@ -34,6 +34,9 @@ services:
       TEMPORAL_TASK_QUEUE: opscopilot-tasks
       DATABASE_URL: postgres://opscopilot:opscopilot_dev@postgres:5432/opscopilot?sslmode=disable
       HTTP_ADDR: :8080
+      AUTH_MODE: development
+      OIDC_ISSUER: ""
+      OIDC_AUDIENCE: ""
     ports:
       - "8080:8080"
     depends_on:

@@ -42,7 +42,7 @@ func (p *Postgres) migrate(ctx context.Context) error {
 	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		version BIGINT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
 	)`); err != nil { return fmt.Errorf("create schema migration ledger: %w", err) }
-	for version, name := range []string{"001_tasks.sql", "002_tenant_isolation.sql", "003_audit_events.sql", "004_task_approvals.sql", "005_policy_rules.sql"} {
+	for version, name := range []string{"001_tasks.sql", "002_tenant_isolation.sql", "003_audit_events.sql", "004_task_approvals.sql", "005_policy_rules.sql", "006_plan_bound_approvals.sql"} {
 		v := version + 1
 		var applied bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=$1)`, v).Scan(&applied); err != nil {
@@ -63,9 +63,10 @@ func (p *Postgres) migrate(ctx context.Context) error {
 func (p *Postgres) CreateTask(ctx context.Context, in app.TaskInput) error {
 	if in.TenantID == "" || in.CreatedBySubject == "" { return errors.New("tenant and creator identity are required") }
 	params, err := json.Marshal(in.Parameters); if err != nil { return err }
+	planDigest, err := app.CanonicalTaskPlanDigest(in); if err != nil { return err }
 	tx, err := p.db.BeginTx(ctx, nil); if err != nil { return err }; defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO tasks(id,tenant_id,created_by_subject,task_type,description,parameters,status,created_at,updated_at)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$8)`, in.ID,in.TenantID,in.CreatedBySubject,in.Type,in.Description,params,app.TaskStatusQueued,in.CreatedAt)
+	_, err = tx.ExecContext(ctx, `INSERT INTO tasks(id,tenant_id,created_by_subject,task_type,description,parameters,status,created_at,updated_at,plan_digest)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$8,$9)`, in.ID,in.TenantID,in.CreatedBySubject,in.Type,in.Description,params,app.TaskStatusQueued,in.CreatedAt,planDigest)
 	if err != nil { return err }
 	_, err = tx.ExecContext(ctx, `INSERT INTO task_events(tenant_id,task_id,event_type,payload,created_at) VALUES($1,$2,$3,$4,$5)`,
 		in.TenantID,in.ID,"task.created",json.RawMessage(`{}`),in.CreatedAt)

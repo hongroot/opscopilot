@@ -32,9 +32,11 @@
 - [ ] Audit retention/export, external WORM archival and chain verification tooling.
 - [x] Change-task approval request/decision lifecycle with tenant scope, 30-minute expiry, independent approver role, self-approval prevention and immutable decision records; approval does not execute changes.
 - [x] Tenant-scoped policy rule create/list/disable APIs with ops_admin-only governance and immutable policy records; advisory preview endpoint.
-- [ ] General L0–L3 risk engine, trusted resource-context enforcement, approval revocation and canonical plan/resource digest binding.
+- [x] Deterministic L0–L3 task risk classification; L3 requires trusted allowlist, verified rollback and verified single-resource scope and never enables execution.
+- [x] Bind two-person approval requests/decisions to an immutable SHA-256 task-intent digest; reject decisions when digest verification fails.
+- [ ] Connector-generated canonical execution plan, trusted resource-context policy enforcement, approval revocation and pre-execution revalidation.
 - [ ] Real Temporal server process restart/recovery test.
 - [ ] Production-grade runtime/deployment hardening.
 - [ ] Real read-only cloud/Kubernetes connector and end-to-end diagnostic verification.
 
-OIDC identity verification, tenant filtering and baseline RBAC are implemented as separate controls. M1 remains IN_PROGRESS until fine-grained ABAC, audit retention/export, general policy engine, Temporal server recovery, production hardening and a real read-only connector are implemented and verified.
+OIDC identity verification, tenant filtering and baseline RBAC are implemented as separate controls. M1 remains IN_PROGRESS until trusted execution-context policy enforcement, audit retention/export, approval revocation and execution-plan binding, Temporal server recovery, production hardening and a real read-only connector are implemented and verified.

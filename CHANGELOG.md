@@ -19,7 +19,9 @@
 - Add ops_admin-only policy create/list/disable APIs, immutable rule persistence and an explicitly advisory preview endpoint.
 
 ### Approval
-- Add tenant-scoped change approval request/list/decision APIs with high-risk default classification, separate requester/approver roles, self-approval prevention, 30-minute expiry and immutable decision records.
+- Add tenant-scoped change approval request/list/decision APIs with L2 default classification, separate requester/approver roles, self-approval prevention and 30-minute expiry.
+- Hash immutable task intent at creation, bind approval records to the SHA-256 digest and recheck it transactionally before decisions.
+- Add deterministic L0–L3 risk classification; L3 requires trusted allowlist, rollback and single-resource scope checks and never enables execution.
 - Approval decisions are recorded only; no infrastructure execution is enabled.
 
 ### Authorization
@@ -39,6 +41,6 @@
 - Strict JSON decoding, bounded request payloads, parameter limits and recursive credential-like parameter key rejection.
 - Baseline response security headers.
 - No infrastructure commands are executed by the M1 activity.
-- OIDC tenant claim extraction is enforced as the source of tenant scope for task APIs and workflow persistence; RBAC/ABAC and audit controls remain pending.
+- OIDC tenant claim extraction is enforced as the source of tenant scope for task APIs and workflow persistence; baseline RBAC, tenant-scoped ABAC management and tamper-evident audit intent/outcome records are implemented.
 - Arbitrary shell execution and credential submission are not exposed.
 - Change approval does not execute changes; a resource-aware policy engine and isolated executor remain mandatory.

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/hongroot/opscopilot/internal/authz"
+	"github.com/hongroot/opscopilot/internal/policy"
 )
 
 const (
@@ -24,6 +25,7 @@ const (
 
 var ErrApprovalNotFound = errors.New("approval not found")
 var ErrApprovalConflict = errors.New("approval is no longer pending")
+var ErrApprovalPlanChanged = errors.New("task plan changed after approval request")
 
 type Approval struct {
 	ID string `json:"id"`
@@ -31,6 +33,8 @@ type Approval struct {
 	TaskID string `json:"task_id"`
 	Requester string `json:"requester_subject"`
 	RiskLevel string `json:"risk_level"`
+	RiskTier string `json:"risk_tier"`
+	PlanDigest string `json:"plan_digest"`
 	Rationale string `json:"rationale"`
 	Status string `json:"status"`
 	Approver string `json:"approver_subject,omitempty"`
@@ -43,14 +47,15 @@ type Approval struct {
 type ApprovalRepository interface {
 	CreateApproval(context.Context, Approval) error
 	GetApproval(context.Context, string, string) (Approval, error)
-	DecideApproval(context.Context, string, string, string, string, string, time.Time) (Approval, error)
+	DecideApproval(context.Context, string, string, string, string, string, string, time.Time) (Approval, error)
 	ListApprovals(context.Context, string, string, int, int) ([]Approval, int, error)
 }
 
 // ChangeRisk is conservative: all infrastructure changes are high risk until
 // trusted resource-aware policy can prove otherwise. Request parameters cannot lower risk.
 func ChangeRisk(task TaskState) (string, error) {
-	if task.Type != "change" { return "", errors.New("approval is only available for change tasks") }
+	assessment:=policy.AssessTaskRisk(task.Type,policy.TrustedRiskContext{})
+	if !assessment.RequiresApproval { return "", errors.New("task does not require a human change approval") }
 	return "high", nil
 }
 
@@ -59,17 +64,21 @@ func (h *HTTPHandler) requestApproval(w http.ResponseWriter, r *http.Request) {
 	repo, ok := h.repository.(ApprovalRepository)
 	if !ok { writeError(w, http.StatusServiceUnavailable, "approval_unavailable", "approval persistence is unavailable"); return }
 	taskID := r.PathValue("id")
-	task, err := h.repository.GetTask(r.Context(), principal.TenantID, taskID)
-	if errors.Is(err, ErrTaskNotFound) { writeError(w, http.StatusNotFound, "task_not_found", "task was not found"); return }
-	if err != nil { writeError(w, http.StatusServiceUnavailable, "task_unavailable", "could not load task"); return }
-	risk, err := ChangeRisk(task)
-	if err != nil { writeError(w, http.StatusUnprocessableEntity, "approval_not_required", err.Error()); return }
+	planRepo,ok:=h.repository.(TaskPlanRepository)
+	if !ok { writeError(w,http.StatusServiceUnavailable,"task_plan_unavailable","immutable task plan verification is unavailable");return }
+	plan,err:=planRepo.GetTaskPlan(r.Context(),principal.TenantID,taskID)
+	if errors.Is(err,ErrTaskNotFound) { writeError(w,http.StatusNotFound,"task_not_found","task was not found");return }
+	if errors.Is(err,ErrTaskPlanIntegrity) { writeError(w,http.StatusConflict,"task_plan_integrity_failed","task plan digest is missing or invalid");return }
+	if err!=nil { writeError(w,http.StatusServiceUnavailable,"task_plan_unavailable","could not verify immutable task plan");return }
+	risk,err:=ChangeRisk(TaskState{Type:plan.Type})
+	if err!=nil { writeError(w,http.StatusUnprocessableEntity,"approval_not_required",err.Error());return }
+	assessment:=policy.AssessTaskRisk(plan.Type,policy.TrustedRiskContext{})
 	var body struct { Rationale string `json:"rationale"` }
 	if err := decodeApprovalJSON(w, r, &body); err != nil { writeError(w, http.StatusBadRequest, "invalid_json", "provide one valid JSON object"); return }
 	body.Rationale = strings.TrimSpace(body.Rationale)
 	if body.Rationale == "" || len(body.Rationale) > 2000 { writeError(w, http.StatusUnprocessableEntity, "invalid_rationale", "rationale is required and must be at most 2000 characters"); return }
 	now := time.Now().UTC()
-	approval := Approval{ID:newApprovalID(), TenantID:principal.TenantID, TaskID:taskID, Requester:principal.Subject, RiskLevel:risk, Rationale:body.Rationale, Status:ApprovalPending, RequestedAt:now, ExpiresAt:now.Add(30*time.Minute)}
+	approval := Approval{ID:newApprovalID(), TenantID:principal.TenantID, TaskID:taskID, Requester:principal.Subject, RiskLevel:risk, RiskTier:string(assessment.Level), PlanDigest:plan.Digest, Rationale:body.Rationale, Status:ApprovalPending, RequestedAt:now, ExpiresAt:now.Add(30*time.Minute)}
 	if err := repo.CreateApproval(r.Context(), approval); err != nil { writeError(w, http.StatusConflict, "approval_exists", "a pending approval already exists or the request conflicts"); return }
 	writeJSON(w, http.StatusCreated, map[string]any{"approval":approval, "execution_status":"not_executed"})
 }
@@ -102,9 +111,15 @@ func (h *HTTPHandler) decideApproval(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err,ErrApprovalNotFound) { writeError(w,http.StatusNotFound,"approval_not_found","approval was not found"); return }
 	if err!=nil { writeError(w,http.StatusServiceUnavailable,"approval_unavailable","could not load approval"); return }
 	if approval.Requester==principal.Subject { writeError(w,http.StatusForbidden,"self_approval_forbidden","requesters cannot approve or reject their own change"); return }
+	planRepo,ok:=h.repository.(TaskPlanRepository)
+	if !ok { writeError(w,http.StatusServiceUnavailable,"task_plan_unavailable","immutable task plan verification is unavailable");return }
+	plan,err:=planRepo.GetTaskPlan(r.Context(),principal.TenantID,approval.TaskID)
+	if err!=nil { writeError(w,http.StatusConflict,"task_plan_unavailable","could not verify task plan before decision");return }
+	if plan.Digest!=approval.PlanDigest { writeError(w,http.StatusConflict,"approval_plan_changed","task plan changed after this approval was requested");return }
 	status:=ApprovalApproved; if body.Decision=="reject" { status=ApprovalRejected }
-	updated,err:=repo.DecideApproval(r.Context(),principal.TenantID,approval.ID,principal.Subject,status,body.Reason,time.Now().UTC())
+	updated,err:=repo.DecideApproval(r.Context(),principal.TenantID,approval.ID,principal.Subject,status,body.Reason,plan.Digest,time.Now().UTC())
 	if errors.Is(err,ErrApprovalConflict) { writeError(w,http.StatusConflict,"approval_not_pending","approval is expired or already decided"); return }
+	if errors.Is(err,ErrApprovalPlanChanged) { writeError(w,http.StatusConflict,"approval_plan_changed","task plan changed after this approval was requested");return }
 	if errors.Is(err,ErrApprovalNotFound) { writeError(w,http.StatusNotFound,"approval_not_found","approval was not found"); return }
 	if err!=nil { writeError(w,http.StatusServiceUnavailable,"approval_update_failed","could not record approval decision"); return }
 	writeJSON(w,http.StatusOK,map[string]any{"approval":updated,"execution_status":"not_executed"})

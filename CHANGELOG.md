@@ -14,6 +14,10 @@
 - OIDC middleware validates issuer, token signature and audience, then extracts subject, required tenant_id and roles.
 - Explicit development-only local identity mode; production OIDC mode requires issuer and audience.
 
+### Approval
+- Add tenant-scoped change approval request/list/decision APIs with high-risk default classification, separate requester/approver roles, self-approval prevention, 30-minute expiry and immutable decision records.
+- Approval decisions are recorded only; no infrastructure execution is enabled.
+
 ### Authorization
 - Add deny-by-default role-to-action policy for task read/list, create, cancellation and health access.
 - Enforce tenant attribute matching in authorization and preserve tenant-scoped repository predicates; add role matrix and API denial tests.
@@ -33,3 +37,4 @@
 - No infrastructure commands are executed by the M1 activity.
 - OIDC tenant claim extraction is enforced as the source of tenant scope for task APIs and workflow persistence; RBAC/ABAC and audit controls remain pending.
 - Arbitrary shell execution and credential submission are not exposed.
+- Change approval does not execute changes; a resource-aware policy engine and isolated executor remain mandatory.

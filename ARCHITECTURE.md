@@ -28,7 +28,7 @@ Go Temporal Worker
 Safe task activity (blocked until an approved connector is configured)
 ```
 
-Temporal is the durable workflow authority for this initial slice. The task center calls the Go API through Next.js same-origin route handlers, avoiding browser CORS coupling. The API does not execute infrastructure commands. Every task API request derives tenant, subject and roles from the verified OIDC principal; role-to-action authorization denies unknown roles by default, and repository reads and writes include tenant_id in their predicates. Current attribute-based enforcement covers tenant identity; project/environment/cluster/resource ABAC policies remain future work. Workflow inputs carry the verified tenant scope so worker activities cannot fall back to global task updates. Existing rows are isolated under a legacy-only tenant during migration. The M1 activity intentionally returns a blocked state with an explicit explanation because cloud connectors, policy checks, approval, and executor isolation have not yet been implemented.
+Temporal is the durable workflow authority for this initial slice. The task center calls the Go API through Next.js same-origin route handlers, avoiding browser CORS coupling. The API does not execute infrastructure commands. Every task API request derives tenant, subject and roles from the verified OIDC principal; role-to-action authorization denies unknown roles by default, and repository reads and writes include tenant_id in their predicates. Current attribute-based enforcement covers tenant identity; project/environment/cluster/resource ABAC policies remain future work. Workflow inputs carry the verified tenant scope so worker activities cannot fall back to global task updates. Existing rows are isolated under a legacy-only tenant during migration. The M1 activity intentionally returns a blocked state with an explicit explanation. Change tasks can now enter a durable two-person approval workflow (requester and independent approver, high-risk default, 30-minute expiry); approval is recorded but never triggers execution. Resource-aware policy evaluation, approval revocation and isolated executors remain unimplemented.
 
 ## Target architecture
 
@@ -42,6 +42,10 @@ Temporal is the durable workflow authority for this initial slice. The task cent
 - Trust boundary: OIDC, RBAC/ABAC, Vault/KMS, mTLS, policy engine, approval, sandboxed execution.
 - Agent connectivity: MCP Gateway and A2A Federation.
 - Memory and evolution: four-tier memory, compression, signed Skill Registry, evaluation and controlled promotion.
+
+## Approval boundary
+
+Change tasks may create a tenant-scoped approval request. The requester cannot approve their own request; only `ops_approver` or `ops_admin` may decide it, and an approval expires after 30 minutes. Approval records are immutable after decision and cannot be deleted. The API explicitly returns `execution_status: not_executed`; approval is not execution authorization by itself. A future policy engine must bind approvals to a canonical plan/resource digest and revalidate policy immediately before any execution.
 
 ## Audit ledger
 

@@ -14,12 +14,32 @@ import (
 	"github.com/hongroot/opscopilot/internal/auth"
 )
 
-type memoryTaskRepository struct { states []TaskState; events []string; audit []AuditEvent; auditErr error }
+type memoryTaskRepository struct { states []TaskState; events []string; audit []AuditEvent; auditErr error; task TaskState; approvals map[string]Approval }
 func (m *memoryTaskRepository) CreateTask(context.Context, TaskInput) error { return nil }
 func (m *memoryTaskRepository) UpdateTask(_ context.Context, _ string, state TaskState, event string) error { m.states=append(m.states,state); m.events=append(m.events,event); return nil }
-func (m *memoryTaskRepository) GetTask(context.Context,string,string)(TaskState,error){ return TaskState{},ErrTaskNotFound }
+func (m *memoryTaskRepository) GetTask(_ context.Context,tenant,id string)(TaskState,error){ if m.task.ID==id && m.task.TenantID==tenant{return m.task,nil}; return TaskState{},ErrTaskNotFound }
 func (m *memoryTaskRepository) ListTasks(context.Context,string,int,int)([]TaskState,int,error){ return nil,0,nil }
 func (m *memoryTaskRepository) AppendAudit(_ context.Context,e AuditEvent) error { if m.auditErr!=nil{return m.auditErr}; m.audit=append(m.audit,e); return nil }
+func (m *memoryTaskRepository) CreateApproval(_ context.Context,a Approval) error {
+	if m.approvals==nil { m.approvals=map[string]Approval{} }
+	for _,existing:=range m.approvals { if existing.TenantID==a.TenantID && existing.TaskID==a.TaskID && existing.Status==ApprovalPending { return errors.New("pending approval exists") } }
+	m.approvals[a.ID]=a; return nil
+}
+func (m *memoryTaskRepository) GetApproval(_ context.Context,tenant,id string)(Approval,error){
+	a,ok:=m.approvals[id];if !ok || a.TenantID!=tenant{return Approval{},ErrApprovalNotFound}
+	if a.Status==ApprovalPending && !time.Now().Before(a.ExpiresAt){a.Status=ApprovalExpired;m.approvals[id]=a}
+	return a,nil
+}
+func (m *memoryTaskRepository) DecideApproval(_ context.Context,tenant,id,approver,status,reason string,now time.Time)(Approval,error){
+	a,err:=m.GetApproval(context.Background(),tenant,id);if err!=nil{return a,err}
+	if a.Status!=ApprovalPending{return a,ErrApprovalConflict}
+	if approver==a.Requester{return a,errors.New("self approval")}
+	a.Status=status;a.Approver=approver;a.DecisionReason=reason;a.DecidedAt=&now;m.approvals[id]=a;return a,nil
+}
+func (m *memoryTaskRepository) ListApprovals(_ context.Context,tenant,status string,limit,offset int)([]Approval,int,error){
+	items:=[]Approval{};for _,a:=range m.approvals{if a.TenantID==tenant&&(status==""||a.Status==status){items=append(items,a)}}
+	total:=len(items);if offset>=len(items){return []Approval{},total,nil};end:=offset+limit;if end>len(items){end=len(items)};return items[offset:end],total,nil
+}
 
 func TestValidateTaskRequest(t *testing.T) {
 	tests := []struct { name string; req TaskRequest; wantErr bool }{
@@ -128,4 +148,36 @@ func TestTaskAPIFailsClosedWhenAuditLedgerUnavailable(t *testing.T) {
 	req=req.WithContext(auth.WithPrincipal(req.Context(),principal))
 	rec:=httptest.NewRecorder();handler.ServeHTTP(rec,req)
 	if rec.Code!=http.StatusServiceUnavailable { t.Fatalf("status=%d, want 503 when audit append fails",rec.Code) }
+}
+
+
+func TestChangeApprovalRequiresIndependentApprover(t *testing.T) {
+	repo:=&memoryTaskRepository{task:TaskState{TenantID:"tenant-a",ID:"task-change",Type:"change",Status:TaskStatusBlocked}}
+	handler:=NewHTTPHandler(nil,"queue",nil,repo)
+	request:=func(method,path,body string,p auth.Principal)*httptest.ResponseRecorder{
+		req:=httptest.NewRequest(method,path,strings.NewReader(body));req=req.WithContext(auth.WithPrincipal(req.Context(),p))
+		rec:=httptest.NewRecorder();handler.ServeHTTP(rec,req);return rec
+	}
+	operator:=auth.Principal{Subject:"requester",TenantID:"tenant-a",Roles:[]string{"ops_operator"}}
+	approver:=auth.Principal{Subject:"reviewer",TenantID:"tenant-a",Roles:[]string{"ops_approver"}}
+	created:=request(http.MethodPost,"/api/v1/tasks/task-change/approval",`{"rationale":"Need controlled rollout"}`,operator)
+	if created.Code!=http.StatusCreated {t.Fatalf("request approval status=%d body=%s",created.Code,created.Body.String())}
+	var payload struct{Approval Approval `json:"approval"`}
+	if err:=json.Unmarshal(created.Body.Bytes(),&payload);err!=nil{t.Fatal(err)}
+	if payload.Approval.RiskLevel!="high"||payload.Approval.Status!=ApprovalPending{t.Fatalf("unexpected approval: %#v",payload.Approval)}
+	self:=request(http.MethodPost,"/api/v1/approvals/"+payload.Approval.ID+"/decision",`{"decision":"approve","reason":"looks fine"}`,auth.Principal{Subject:"requester",TenantID:"tenant-a",Roles:[]string{"ops_admin"}})
+	if self.Code!=http.StatusForbidden {t.Fatalf("self approval status=%d, want 403",self.Code)}
+	viewer:=request(http.MethodPost,"/api/v1/approvals/"+payload.Approval.ID+"/decision",`{"decision":"approve","reason":"looks fine"}`,auth.Principal{Subject:"viewer",TenantID:"tenant-a",Roles:[]string{"ops_viewer"}})
+	if viewer.Code!=http.StatusForbidden {t.Fatalf("viewer decision status=%d, want 403",viewer.Code)}
+	decided:=request(http.MethodPost,"/api/v1/approvals/"+payload.Approval.ID+"/decision",`{"decision":"approve","reason":"Reviewed evidence and rollback plan"}`,approver)
+	if decided.Code!=http.StatusOK {t.Fatalf("approver decision status=%d body=%s",decided.Code,decided.Body.String())}
+	var final struct{Approval Approval `json:"approval"`;ExecutionStatus string `json:"execution_status"`}
+	if err:=json.Unmarshal(decided.Body.Bytes(),&final);err!=nil{t.Fatal(err)}
+	if final.Approval.Status!=ApprovalApproved||final.Approval.Approver!="reviewer"||final.ExecutionStatus!="not_executed"{t.Fatalf("unexpected decision result: %#v",final)}
+}
+
+func TestChangeRiskCannotBeLoweredByTaskParameters(t *testing.T) {
+	risk,err:=ChangeRisk(TaskState{Type:"change"})
+	if err!=nil||risk!="high"{t.Fatalf("risk=%q err=%v; want high",risk,err)}
+	if _,err:=ChangeRisk(TaskState{Type:"diagnostic"});err==nil{t.Fatal("diagnostic tasks must not enter change approval flow")}
 }

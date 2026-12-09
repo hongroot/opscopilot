@@ -41,8 +41,8 @@ Not yet implemented:
 - Audit export, retention policy, external immutable/WORM archival and chain verification tooling.
 - Deterministic L0–L3 task risk classifier is implemented; trusted inventory integration, execution-time policy enforcement and verified L3 allowlist registry remain incomplete.
 - Real cloud/Kubernetes connectors and isolated execution adapters.
-- Real Temporal server process restart/recovery test (current E2E verifies queued work resumes after worker outage, API restart and PostgreSQL persistence).
-- Production-grade Temporal persistence, secret management and deployment hardening.
+- Compose E2E now restarts the Temporal dev server process with a persistent SQLite volume while a workflow is queued, then verifies the same workflow resumes after the server and worker return.
+- Production-grade Temporal cluster persistence/HA, secret management and deployment hardening; Compose SQLite persistence is development-only.
 - Infrastructure modules beyond the connected task center remain disconnected/placeholder states.
 
 ## Verification
@@ -57,11 +57,12 @@ Not yet implemented:
 - TODO: execution-time policy enforcement with trusted inventory and connector-resolved execution-plan digest binding; external WORM archival/retention and trust anchors; Temporal server recovery and real infrastructure adapters.
 - REAL: tenant-scoped change approval APIs bind decisions to immutable SHA-256 task-intent digests; independent approver role, expiry, L2 classification and admin-only append-only revocation are enforced. Approval does not execute changes.
 - REAL: admin-only audit export and hash-chain verification APIs; new audit events persist canonical hash payloads. Legacy events without canonical payload are reported as unverifiable, not falsely marked valid.
+- DEVELOPMENT ONLY: Temporal dev server uses a persistent SQLite file volume so workflow history survives a container restart; this is not a production Temporal deployment.
 - SIMULATED: no live infrastructure metrics or cloud state are presented as real.
 
 ## Next actions
 1. Bind policy evaluation to connector-verified inventory and canonical execution-plan digests; add L3 allowlist registry and pre-execution policy revalidation.
 2. Add audit retention/export, external WORM archival and independent hash-chain verification.
 3. Add approval revocation and bind approval to the connector-resolved execution-plan/resource digest; revalidate policy immediately before execution and keep writes blocked until then.
-4. Verify Temporal server process restart/recovery and production persistence.
+4. Replace development Temporal SQLite with a production-supported Temporal deployment and validate HA, persistence, backups and recovery.
 5. Add a real read-only Kubernetes connector with end-to-end diagnostic verification.

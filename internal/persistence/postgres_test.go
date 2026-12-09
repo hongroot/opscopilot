@@ -106,6 +106,7 @@ func TestApprovalPersistenceEnforcesTenantAndTwoPersonDecision(t *testing.T) {
 	a:=app.Approval{ID:"approval-"+fmt.Sprint(now.UnixNano()),TenantID:tenant,TaskID:taskID,Requester:"requester",RiskLevel:"high",RiskTier:"L2",PlanDigest:digest,Rationale:"review change plan",Status:app.ApprovalPending,RequestedAt:now,ExpiresAt:now.Add(time.Minute)}
 	if err:=repo.CreateApproval(ctx,a);err!=nil{t.Fatalf("create approval: %v",err)}
 	if _,err:=repo.GetApproval(ctx,"other-tenant",a.ID);err!=app.ErrApprovalNotFound{t.Fatalf("cross-tenant read err=%v",err)}
+	if err:=repo.RevokeApproval(ctx,tenant,a.ID,"admin","premature",time.Now().UTC());err!=app.ErrApprovalNotRevocable{t.Fatalf("pending approval revoke err=%v, want ErrApprovalNotRevocable",err)}
 	if err:=repo.CreateApproval(ctx,app.Approval{ID:a.ID+"-duplicate",TenantID:tenant,TaskID:taskID,Requester:"requester",RiskLevel:"high",RiskTier:"L2",PlanDigest:digest,Rationale:"duplicate",Status:app.ApprovalPending,RequestedAt:now,ExpiresAt:now.Add(time.Minute)});err==nil{t.Fatal("second pending approval for same task was accepted")}
 	if _,err:=repo.DecideApproval(ctx,tenant,a.ID,"independent-reviewer",app.ApprovalApproved,"reviewed rollback and evidence",digest+"tampered",time.Now().UTC());err!=app.ErrApprovalPlanChanged{t.Fatalf("changed plan digest err=%v, want ErrApprovalPlanChanged",err)}
 	approved,err:=repo.DecideApproval(ctx,tenant,a.ID,"independent-reviewer",app.ApprovalApproved,"reviewed rollback and evidence",digest,time.Now().UTC())

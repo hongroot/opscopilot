@@ -37,7 +37,8 @@
 - [x] Bind two-person approval requests/decisions to an immutable SHA-256 task-intent digest; reject decisions when digest verification fails.
 - [x] Admin-only approval revocation through a separate append-only revocation ledger; effective approval status reflects revocation.
 - [ ] Connector-generated canonical execution plan, trusted resource-context policy enforcement and pre-execution revalidation.
-- [ ] Real Temporal server process restart/recovery test.
+- [x] Compose E2E restarts the Temporal dev server process with a persistent SQLite file while work is queued and verifies workflow recovery.
+- [ ] Production Temporal cluster persistence/HA, backup and disaster recovery.
 - [ ] Production-grade runtime/deployment hardening.
 - [ ] Real read-only cloud/Kubernetes connector and end-to-end diagnostic verification.
 

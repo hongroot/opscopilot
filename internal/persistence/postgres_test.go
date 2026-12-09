@@ -78,6 +78,12 @@ func TestAuditLedgerHashChainAndAppendOnly(t *testing.T) {
 	if err:=repo.AppendAudit(ctx,first);err!=nil{t.Fatalf("append first audit event: %v",err)}
 	second:=first;second.Outcome="success";second.HTTPStatus=200;second.CreatedAt=time.Now().UTC()
 	if err:=repo.AppendAudit(ctx,second);err!=nil{t.Fatalf("append second audit event: %v",err)}
+	verification,err:=repo.VerifyAuditChain(ctx,tenant)
+	if err!=nil{t.Fatalf("verify audit chain: %v",err)}
+	if !verification.Valid||!verification.ChainLinked||verification.EventCount!=2{t.Fatalf("audit verification failed: %#v",verification)}
+	exported,err:=repo.ListAuditEvents(ctx,tenant,0,10)
+	if err!=nil{t.Fatalf("list audit events: %v",err)}
+	if len(exported)!=2||exported[0].CanonicalPayload==""{t.Fatalf("audit export omitted canonical payload: %#v",exported)}
 	var previous,hash string
 	if err:=repo.db.QueryRowContext(ctx,`SELECT previous_hash,event_hash FROM audit_events WHERE tenant_id=$1 ORDER BY id DESC LIMIT 1`,tenant).Scan(&previous,&hash);err!=nil{t.Fatal(err)}
 	if previous=="" || hash=="" || previous==hash { t.Fatalf("invalid hash chain previous=%q current=%q",previous,hash) }
@@ -100,6 +106,7 @@ func TestApprovalPersistenceEnforcesTenantAndTwoPersonDecision(t *testing.T) {
 	a:=app.Approval{ID:"approval-"+fmt.Sprint(now.UnixNano()),TenantID:tenant,TaskID:taskID,Requester:"requester",RiskLevel:"high",RiskTier:"L2",PlanDigest:digest,Rationale:"review change plan",Status:app.ApprovalPending,RequestedAt:now,ExpiresAt:now.Add(time.Minute)}
 	if err:=repo.CreateApproval(ctx,a);err!=nil{t.Fatalf("create approval: %v",err)}
 	if _,err:=repo.GetApproval(ctx,"other-tenant",a.ID);err!=app.ErrApprovalNotFound{t.Fatalf("cross-tenant read err=%v",err)}
+	if err:=repo.RevokeApproval(ctx,tenant,a.ID,"admin","premature",time.Now().UTC());err!=app.ErrApprovalNotRevocable{t.Fatalf("pending approval revoke err=%v, want ErrApprovalNotRevocable",err)}
 	if err:=repo.CreateApproval(ctx,app.Approval{ID:a.ID+"-duplicate",TenantID:tenant,TaskID:taskID,Requester:"requester",RiskLevel:"high",RiskTier:"L2",PlanDigest:digest,Rationale:"duplicate",Status:app.ApprovalPending,RequestedAt:now,ExpiresAt:now.Add(time.Minute)});err==nil{t.Fatal("second pending approval for same task was accepted")}
 	if _,err:=repo.DecideApproval(ctx,tenant,a.ID,"independent-reviewer",app.ApprovalApproved,"reviewed rollback and evidence",digest+"tampered",time.Now().UTC());err!=app.ErrApprovalPlanChanged{t.Fatalf("changed plan digest err=%v, want ErrApprovalPlanChanged",err)}
 	approved,err:=repo.DecideApproval(ctx,tenant,a.ID,"independent-reviewer",app.ApprovalApproved,"reviewed rollback and evidence",digest,time.Now().UTC())
@@ -109,6 +116,16 @@ func TestApprovalPersistenceEnforcesTenantAndTwoPersonDecision(t *testing.T) {
 	var status string
 	if err:=repo.db.QueryRowContext(ctx,`SELECT status FROM task_approvals WHERE tenant_id=$1 AND id=$2`,tenant,a.ID).Scan(&status);err!=nil{t.Fatal(err)}
 	if status!=app.ApprovalApproved{t.Fatalf("persisted status=%q",status)}
+	if err:=repo.RevokeApproval(ctx,tenant,a.ID,"security-admin","emergency revocation",time.Now().UTC());err!=nil{t.Fatalf("revoke approval: %v",err)}
+	revoked,err:=repo.GetApproval(ctx,tenant,a.ID)
+	if err!=nil{t.Fatal(err)}
+	if revoked.Status!=app.ApprovalRevoked||revoked.RevokedBy!="security-admin"{t.Fatalf("revocation not projected: %#v",revoked)}
+	if err:=repo.RevokeApproval(ctx,tenant,a.ID,"another-admin","duplicate revoke",time.Now().UTC());err!=app.ErrApprovalNotRevocable{t.Fatalf("duplicate revoke err=%v, want ErrApprovalNotRevocable",err)}
+	revokedItems,revokedTotal,err:=repo.ListApprovals(ctx,tenant,app.ApprovalRevoked,10,0)
+	if err!=nil{t.Fatal(err)}
+	if revokedTotal!=1||len(revokedItems)!=1{t.Fatalf("revoked approval list total=%d items=%d",revokedTotal,len(revokedItems))}
+	if _,err:=repo.db.ExecContext(ctx,"UPDATE approval_revocations SET reason=$1 WHERE approval_id=$2","tampered",a.ID);err==nil{t.Fatal("revocation ledger accepted UPDATE")}
+	if _,err:=repo.db.ExecContext(ctx,"DELETE FROM approval_revocations WHERE approval_id=$1",a.ID);err==nil{t.Fatal("revocation ledger accepted DELETE")}
 }
 
 

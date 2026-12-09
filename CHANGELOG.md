@@ -14,12 +14,17 @@
 - OIDC middleware validates issuer, token signature and audience, then extracts subject, required tenant_id and roles.
 - Explicit development-only local identity mode; production OIDC mode requires issuer and audience.
 
+### Audit verification
+- Add tenant-scoped audit export and streaming SHA-256 chain verification APIs.
+- Persist exact canonical event payloads for new events; report historical events without canonical payload as unverifiable instead of claiming full verification.
+
 ### Policy and ABAC
 - Add tenant-scoped ABAC evaluation with role/project/environment/cluster/resource/label selectors, explicit-deny precedence and default-deny behavior.
 - Add ops_admin-only policy create/list/disable APIs, immutable rule persistence and an explicitly advisory preview endpoint.
 
 ### Approval
 - Add tenant-scoped change approval request/list/decision APIs with L2 default classification, separate requester/approver roles, self-approval prevention and 30-minute expiry.
+- Add admin-only revocation via a separate append-only ledger; original approval decisions remain immutable.
 - Hash immutable task intent at creation, bind approval records to the SHA-256 digest and recheck it transactionally before decisions.
 - Add deterministic L0–L3 risk classification; L3 requires trusted allowlist, rollback and single-resource scope checks and never enables execution.
 - Approval decisions are recorded only; no infrastructure execution is enabled.

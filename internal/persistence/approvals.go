@@ -26,24 +26,23 @@ func (p *Postgres) CreateApproval(ctx context.Context,a app.Approval) error {
 }
 
 func (p *Postgres) GetApproval(ctx context.Context,tenantID,id string)(app.Approval,error){
-	var a app.Approval;var decided sql.NullTime
-	err:=p.db.QueryRowContext(ctx,`SELECT id,tenant_id,task_id,requester_subject,risk_level,risk_tier,plan_digest,rationale,status,
-		COALESCE(approver_subject,''),COALESCE(decision_reason,''),requested_at,expires_at,decided_at
-		FROM task_approvals WHERE tenant_id=$1 AND id=$2`,tenantID,id).Scan(
+	var a app.Approval;var decided,revoked sql.NullTime
+	err:=p.db.QueryRowContext(ctx,`SELECT a.id,a.tenant_id,a.task_id,a.requester_subject,a.risk_level,a.risk_tier,a.plan_digest,a.rationale,
+		CASE WHEN r.approval_id IS NOT NULL THEN 'revoked' WHEN a.status IN ('pending','approved') AND a.expires_at<=now() THEN 'expired' ELSE a.status END,
+		COALESCE(a.approver_subject,''),COALESCE(a.decision_reason,''),a.requested_at,a.expires_at,a.decided_at,
+		COALESCE(r.revoked_by_subject,''),COALESCE(r.reason,''),r.revoked_at
+		FROM task_approvals a LEFT JOIN approval_revocations r ON r.approval_id=a.id AND r.tenant_id=a.tenant_id
+		WHERE a.tenant_id=$1 AND a.id=$2`,tenantID,id).Scan(
 		&a.ID,&a.TenantID,&a.TaskID,&a.Requester,&a.RiskLevel,&a.RiskTier,&a.PlanDigest,&a.Rationale,&a.Status,
-		&a.Approver,&a.DecisionReason,&a.RequestedAt,&a.ExpiresAt,&decided)
+		&a.Approver,&a.DecisionReason,&a.RequestedAt,&a.ExpiresAt,&decided,&a.RevokedBy,&a.RevocationReason,&revoked)
 	if errors.Is(err,sql.ErrNoRows){return a,app.ErrApprovalNotFound};if err!=nil{return a,err}
-	if decided.Valid{a.DecidedAt=&decided.Time}
+	if decided.Valid{a.DecidedAt=&decided.Time};if revoked.Valid{a.RevokedAt=&revoked.Time}
 	if a.Status==app.ApprovalPending&&!time.Now().UTC().Before(a.ExpiresAt){
 		res,err:=p.db.ExecContext(ctx,`UPDATE task_approvals SET status='expired',decided_at=now(),decision_reason='approval expired'
 			WHERE tenant_id=$1 AND id=$2 AND status='pending' AND expires_at<=now()`,tenantID,id)
 		if err!=nil{return a,err}
 		n,err:=res.RowsAffected();if err!=nil{return a,err}
-		if n==1{a.Status=app.ApprovalExpired;now:=time.Now().UTC();a.DecidedAt=&now;a.DecisionReason="approval expired"}else{
-			err=p.db.QueryRowContext(ctx,`SELECT status,COALESCE(approver_subject,''),COALESCE(decision_reason,''),decided_at
-				FROM task_approvals WHERE tenant_id=$1 AND id=$2`,tenantID,id).Scan(&a.Status,&a.Approver,&a.DecisionReason,&decided)
-			if err!=nil{return a,err};if decided.Valid{a.DecidedAt=&decided.Time}
-		}
+		if n==1{a.Status=app.ApprovalExpired;now:=time.Now().UTC();a.DecidedAt=&now;a.DecisionReason="approval expired"}
 	}
 	return a,nil
 }
@@ -73,19 +72,39 @@ func (p *Postgres) DecideApproval(ctx context.Context,tenantID,id,approver,statu
 	return a,nil
 }
 
+func (p *Postgres) RevokeApproval(ctx context.Context,tenantID,id,actor,reason string,now time.Time)error{
+	if tenantID==""||id==""||actor==""||reason==""{return errors.New("tenant, approval, actor and reason are required")}
+	tx,err:=p.db.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
+	var status string;var expires time.Time
+	err=tx.QueryRowContext(ctx,`SELECT status,expires_at FROM task_approvals WHERE tenant_id=$1 AND id=$2 FOR UPDATE`,tenantID,id).Scan(&status,&expires)
+	if errors.Is(err,sql.ErrNoRows){return app.ErrApprovalNotFound};if err!=nil{return err}
+	if status!=app.ApprovalApproved||!now.Before(expires){return app.ErrApprovalNotRevocable}
+	res,err:=tx.ExecContext(ctx,`INSERT INTO approval_revocations(approval_id,tenant_id,revoked_by_subject,reason,revoked_at)
+		VALUES($1,$2,$3,$4,$5) ON CONFLICT(approval_id) DO NOTHING`,id,tenantID,actor,reason,now)
+	if err!=nil{return err};n,err:=res.RowsAffected();if err!=nil{return err};if n==0{return app.ErrApprovalNotRevocable}
+	return tx.Commit()
+}
+
 func (p *Postgres) ListApprovals(ctx context.Context,tenantID,status string,limit,offset int)([]app.Approval,int,error){
+	statusExpr:=`CASE WHEN r.approval_id IS NOT NULL THEN 'revoked' WHEN a.status='approved' AND a.expires_at<=now() THEN 'expired' ELSE a.status END`
+	countQuery:=`SELECT count(*) FROM task_approvals a LEFT JOIN approval_revocations r ON r.approval_id=a.id AND r.tenant_id=a.tenant_id WHERE a.tenant_id=$1 AND ($2='' OR `+statusExpr+`=$2)`
 	var total int
-	if err:=p.db.QueryRowContext(ctx,`SELECT count(*) FROM task_approvals WHERE tenant_id=$1 AND ($2='' OR status=$2)`,tenantID,status).Scan(&total);err!=nil{return nil,0,err}
-	rows,err:=p.db.QueryContext(ctx,`SELECT id,tenant_id,task_id,requester_subject,risk_level,risk_tier,plan_digest,rationale,status,
-		COALESCE(approver_subject,''),COALESCE(decision_reason,''),requested_at,expires_at,decided_at
-		FROM task_approvals WHERE tenant_id=$1 AND ($2='' OR status=$2)
-		ORDER BY requested_at DESC LIMIT $3 OFFSET $4`,tenantID,status,limit,offset)
+	if err:=p.db.QueryRowContext(ctx,countQuery,tenantID,status).Scan(&total);err!=nil{return nil,0,err}
+	query:=`SELECT a.id,a.tenant_id,a.task_id,a.requester_subject,a.risk_level,a.risk_tier,a.plan_digest,a.rationale,`+statusExpr+`,
+		COALESCE(a.approver_subject,''),COALESCE(a.decision_reason,''),a.requested_at,a.expires_at,a.decided_at,
+		COALESCE(r.revoked_by_subject,''),COALESCE(r.reason,''),r.revoked_at
+		FROM task_approvals a LEFT JOIN approval_revocations r ON r.approval_id=a.id AND r.tenant_id=a.tenant_id
+		WHERE a.tenant_id=$1 AND ($2='' OR `+statusExpr+`=$2)
+		ORDER BY a.requested_at DESC LIMIT $3 OFFSET $4`
+	rows,err:=p.db.QueryContext(ctx,query,tenantID,status,limit,offset)
 	if err!=nil{return nil,0,err};defer rows.Close()
 	items:=make([]app.Approval,0)
 	for rows.Next(){
-		var a app.Approval;var decided sql.NullTime
-		if err:=rows.Scan(&a.ID,&a.TenantID,&a.TaskID,&a.Requester,&a.RiskLevel,&a.RiskTier,&a.PlanDigest,&a.Rationale,&a.Status,&a.Approver,&a.DecisionReason,&a.RequestedAt,&a.ExpiresAt,&decided);err!=nil{return nil,0,err}
-		if decided.Valid{a.DecidedAt=&decided.Time};items=append(items,a)
+		var a app.Approval;var decided,revoked sql.NullTime
+		if err:=rows.Scan(&a.ID,&a.TenantID,&a.TaskID,&a.Requester,&a.RiskLevel,&a.RiskTier,&a.PlanDigest,&a.Rationale,&a.Status,
+			&a.Approver,&a.DecisionReason,&a.RequestedAt,&a.ExpiresAt,&decided,&a.RevokedBy,&a.RevocationReason,&revoked);err!=nil{return nil,0,err}
+		if decided.Valid{a.DecidedAt=&decided.Time};if revoked.Valid{a.RevokedAt=&revoked.Time}
+		items=append(items,a)
 	}
 	return items,total,rows.Err()
 }

@@ -54,8 +54,9 @@ Not yet implemented:
 - REAL: API, Temporal integration, PostgreSQL persistence, task UI and OIDC verification middleware code.
 - DEVELOPMENT ONLY: fixed local developer principal when AUTH_MODE=development.
 - DISCONNECTED: no cloud/Kubernetes connector credentials or endpoints are configured.
-- TODO: execution-time policy enforcement with trusted inventory, connector-resolved execution-plan digest binding, approval revocation, audit retention/export, external WORM archival, Temporal server recovery and real infrastructure adapters.
-- REAL: tenant-scoped change approval APIs bind decisions to an immutable SHA-256 task-intent digest; independent approver role, expiry and L2 classification are enforced. Approval does not execute changes.
+- TODO: execution-time policy enforcement with trusted inventory and connector-resolved execution-plan digest binding; external WORM archival/retention and trust anchors; Temporal server recovery and real infrastructure adapters.
+- REAL: tenant-scoped change approval APIs bind decisions to immutable SHA-256 task-intent digests; independent approver role, expiry, L2 classification and admin-only append-only revocation are enforced. Approval does not execute changes.
+- REAL: admin-only audit export and hash-chain verification APIs; new audit events persist canonical hash payloads. Legacy events without canonical payload are reported as unverifiable, not falsely marked valid.
 - SIMULATED: no live infrastructure metrics or cloud state are presented as real.
 
 ## Next actions

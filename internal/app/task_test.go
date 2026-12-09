@@ -15,7 +15,7 @@ import (
 	"github.com/hongroot/opscopilot/internal/policy"
 )
 
-type memoryTaskRepository struct { states []TaskState; events []string; audit []AuditEvent; auditErr error; task TaskState; taskPlan TaskPlan; approvals map[string]Approval; policies map[string]policy.Rule }
+type memoryTaskRepository struct { states []TaskState; events []string; audit []AuditEvent; auditErr error; task TaskState; taskPlan TaskPlan; approvals map[string]Approval; policies map[string]policy.Rule; clusters map[string]KubernetesCluster }
 func (m *memoryTaskRepository) CreateTask(context.Context, TaskInput) error { return nil }
 func (m *memoryTaskRepository) UpdateTask(_ context.Context, _ string, state TaskState, event string) error { m.states=append(m.states,state); m.events=append(m.events,event); return nil }
 func (m *memoryTaskRepository) GetTask(_ context.Context,tenant,id string)(TaskState,error){ if m.task.ID==id && m.task.TenantID==tenant{return m.task,nil}; return TaskState{},ErrTaskNotFound }
@@ -74,6 +74,23 @@ func (m *memoryTaskRepository) ListPolicies(_ context.Context,tenant string,incl
 }
 func (m *memoryTaskRepository) DisablePolicy(_ context.Context,tenant,id string,at time.Time)error{
 	r,ok:=m.policies[id];if !ok||r.TenantID!=tenant||!r.Enabled{return ErrPolicyNotFound};r.Enabled=false;m.policies[id]=r;return nil
+}
+
+func (m *memoryTaskRepository) CreateKubernetesCluster(_ context.Context,cluster KubernetesCluster)error{
+	if m.clusters==nil{m.clusters=map[string]KubernetesCluster{}}
+	key:=cluster.TenantID+"/"+cluster.ClusterID
+	if _,ok:=m.clusters[key];ok{return errors.New("duplicate cluster")}
+	m.clusters[key]=cluster;return nil
+}
+func (m *memoryTaskRepository) ListKubernetesClusters(_ context.Context,tenant string,includeDisabled bool,limit,offset int)([]KubernetesCluster,int,error){
+	items:=[]KubernetesCluster{};for _,cluster:=range m.clusters{if cluster.TenantID==tenant&&(includeDisabled||cluster.Enabled){items=append(items,cluster)}}
+	total:=len(items);if offset>=len(items){return []KubernetesCluster{},total,nil};end:=offset+limit;if end>len(items){end=len(items)};return items[offset:end],total,nil
+}
+func (m *memoryTaskRepository) GetKubernetesCluster(_ context.Context,tenant,id string)(KubernetesCluster,error){
+	cluster,ok:=m.clusters[tenant+"/"+id];if !ok{return KubernetesCluster{},ErrKubernetesClusterNotFound};return cluster,nil
+}
+func (m *memoryTaskRepository) DisableKubernetesCluster(_ context.Context,tenant,id string,at time.Time)error{
+	key:=tenant+"/"+id;cluster,ok:=m.clusters[key];if !ok||!cluster.Enabled{return ErrKubernetesClusterNotFound};cluster.Enabled=false;cluster.DisabledAt=&at;m.clusters[key]=cluster;return nil
 }
 
 func TestValidateTaskRequest(t *testing.T) {

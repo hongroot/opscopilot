@@ -206,7 +206,7 @@ func TestPolicyManagementAndPreviewAreAdvisoryOnly(t *testing.T) {
 		req:=httptest.NewRequest(method,path,strings.NewReader(body));req=req.WithContext(auth.WithPrincipal(req.Context(),p))
 		rec:=httptest.NewRecorder();handler.ServeHTTP(rec,req);return rec
 	}
-	created:=request(http.MethodPost,"/api/v1/policies",`{"name":"prod deploy","action":"k8s:deploy","effect":"allow","priority":100,"subject_roles":["ops_operator"],"environment":"production"}`,admin)
+	created:=request(http.MethodPost,"/api/v1/policies",`{"name":"prod deploy","action":"k8s:deploy","effect":"allow","priority":100,"subject_roles":["ops_admin"],"environment":"production"}`,admin)
 	if created.Code!=http.StatusCreated{t.Fatalf("create policy status=%d body=%s",created.Code,created.Body.String())}
 	var result struct{Policy policy.Rule `json:"policy"`}
 	if err:=json.Unmarshal(created.Body.Bytes(),&result);err!=nil{t.Fatal(err)}

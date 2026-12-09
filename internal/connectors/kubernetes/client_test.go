@@ -53,12 +53,15 @@ func TestCredentialReferenceCannotEscapeTenantSecretDirectory(t *testing.T) {
 	}
 }
 
-func TestCredentialBundleMustBeOwnerOnly(t *testing.T) {
+func TestCredentialBundlePermissionsAreRestricted(t *testing.T) {
 	server:=httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){}));defer server.Close()
 	root:=t.TempDir();writeBundle(t,root,"tenant-a","cluster-a",server.URL,server.Certificate().Raw)
 	sum:=sha256.Sum256([]byte("tenant-a"));path:=filepath.Join(root,hex.EncodeToString(sum[:]),"cluster-a.json")
+	connector:=NewConnector(root);ref:=ClusterRef{TenantID:"tenant-a",CredentialRef:"cluster-a"}
+	if err:=os.Chmod(path,0440);err!=nil{t.Fatal(err)}
+	if _,err:=connector.loadBundle(ref);err!=nil{t.Fatalf("dedicated fsGroup-readable bundle rejected: %v",err)}
 	if err:=os.Chmod(path,0644);err!=nil{t.Fatal(err)}
-	if _,err:=NewConnector(root).loadBundle(ClusterRef{TenantID:"tenant-a",CredentialRef:"cluster-a"});err==nil{t.Fatal("group/world-readable credential bundle was accepted")}
+	if _,err:=connector.loadBundle(ref);err==nil{t.Fatal("world-readable credential bundle was accepted")}
 }
 
 func TestAPIServerMustUseHTTPSOrigin(t *testing.T) {

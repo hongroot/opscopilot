@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Kubernetes diagnostics
+- Add read-only Warning event, Deployment/StatefulSet/DaemonSet and PVC discovery endpoints.
+- Add deterministic diagnostic findings for NotReady nodes, failed/pending pods, restart storms, critical Warning events, unready workloads and unbound PVCs; report bounded-list truncation and redact sensitive event message fragments.
+
 ### Kubernetes UI
 - Add the initial Kubernetes operations page with tenant cluster registration/list/disable, live cluster summary, node/pod tables, bounded list indicators and explicit disconnected/error states.
 - Connect the fixed Kubernetes navigation item to the live page.

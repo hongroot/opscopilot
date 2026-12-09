@@ -119,6 +119,7 @@ func TestApprovalPersistenceEnforcesTenantAndTwoPersonDecision(t *testing.T) {
 	revoked,err:=repo.GetApproval(ctx,tenant,a.ID)
 	if err!=nil{t.Fatal(err)}
 	if revoked.Status!=app.ApprovalRevoked||revoked.RevokedBy!="security-admin"{t.Fatalf("revocation not projected: %#v",revoked)}
+	if err:=repo.RevokeApproval(ctx,tenant,a.ID,"another-admin","duplicate revoke",time.Now().UTC());err!=app.ErrApprovalNotRevocable{t.Fatalf("duplicate revoke err=%v, want ErrApprovalNotRevocable",err)}
 	revokedItems,revokedTotal,err:=repo.ListApprovals(ctx,tenant,app.ApprovalRevoked,10,0)
 	if err!=nil{t.Fatal(err)}
 	if revokedTotal!=1||len(revokedItems)!=1{t.Fatalf("revoked approval list total=%d items=%d",revokedTotal,len(revokedItems))}

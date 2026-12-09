@@ -10,19 +10,23 @@ import (
 type Action string
 
 const (
-	ActionHealthRead Action = "health:read"
-	ActionTaskCreate Action = "task:create"
-	ActionTaskRead   Action = "task:read"
-	ActionTaskCancel Action = "task:cancel"
+	ActionHealthRead       Action = "health:read"
+	ActionTaskCreate       Action = "task:create"
+	ActionTaskRead         Action = "task:read"
+	ActionTaskCancel       Action = "task:cancel"
+	ActionApprovalRequest  Action = "approval:request"
+	ActionApprovalRead     Action = "approval:read"
+	ActionApprovalDecide   Action = "approval:decide"
 )
 
 var ErrForbidden = errors.New("permission denied")
 
 var rolePermissions = map[string]map[Action]bool{
-	"developer": {"health:read":true,"task:create":true,"task:read":true,"task:cancel":true},
-	"ops_viewer": {"health:read":true,"task:read":true},
-	"ops_operator": {"health:read":true,"task:read":true,"task:create":true,"task:cancel":true},
-	"ops_admin": {"health:read":true,"task:read":true,"task:create":true,"task:cancel":true},
+	"developer":   {ActionHealthRead:true, ActionTaskCreate:true, ActionTaskRead:true, ActionTaskCancel:true},
+	"ops_viewer":  {ActionHealthRead:true, ActionTaskRead:true, ActionApprovalRead:true},
+	"ops_operator": {ActionHealthRead:true, ActionTaskRead:true, ActionTaskCreate:true, ActionTaskCancel:true, ActionApprovalRequest:true, ActionApprovalRead:true},
+	"ops_approver": {ActionHealthRead:true, ActionTaskRead:true, ActionApprovalRead:true, ActionApprovalDecide:true},
+	"ops_admin":   {ActionHealthRead:true, ActionTaskRead:true, ActionTaskCreate:true, ActionTaskCancel:true, ActionApprovalRequest:true, ActionApprovalRead:true, ActionApprovalDecide:true},
 }
 
 // Authorize applies role-based permission and tenant attribute checks.

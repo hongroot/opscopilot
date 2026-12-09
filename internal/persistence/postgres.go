@@ -42,7 +42,7 @@ func (p *Postgres) migrate(ctx context.Context) error {
 	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		version BIGINT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
 	)`); err != nil { return fmt.Errorf("create schema migration ledger: %w", err) }
-	for version, name := range []string{"001_tasks.sql", "002_tenant_isolation.sql", "003_audit_events.sql", "004_task_approvals.sql", "005_policy_rules.sql"} {
+	for version, name := range []string{"001_tasks.sql", "002_tenant_isolation.sql", "003_audit_events.sql", "004_task_approvals.sql", "005_policy_rules.sql", "006_plan_bound_approvals.sql"} {
 		v := version + 1
 		var applied bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=$1)`, v).Scan(&applied); err != nil {

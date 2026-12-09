@@ -9,13 +9,14 @@ import (
 	"time"
 
 	"go.temporal.io/sdk/testsuite"
+	"github.com/hongroot/opscopilot/internal/auth"
 )
 
 type memoryTaskRepository struct { states []TaskState; events []string }
 func (m *memoryTaskRepository) CreateTask(context.Context, TaskInput) error { return nil }
-func (m *memoryTaskRepository) UpdateTask(_ context.Context, state TaskState, event string) error { m.states=append(m.states,state); m.events=append(m.events,event); return nil }
-func (m *memoryTaskRepository) GetTask(context.Context,string)(TaskState,error){ return TaskState{},ErrTaskNotFound }
-func (m *memoryTaskRepository) ListTasks(context.Context,int,int)([]TaskState,int,error){ return nil,0,nil }
+func (m *memoryTaskRepository) UpdateTask(_ context.Context, _ string, state TaskState, event string) error { m.states=append(m.states,state); m.events=append(m.events,event); return nil }
+func (m *memoryTaskRepository) GetTask(context.Context,string,string)(TaskState,error){ return TaskState{},ErrTaskNotFound }
+func (m *memoryTaskRepository) ListTasks(context.Context,string,int,int)([]TaskState,int,error){ return nil,0,nil }
 
 func TestValidateTaskRequest(t *testing.T) {
 	tests := []struct { name string; req TaskRequest; wantErr bool }{
@@ -36,7 +37,7 @@ func TestTaskWorkflowPersistsSafeBlockedResult(t *testing.T) {
 	env:=suite.NewTestWorkflowEnvironment()
 	repo:=&memoryTaskRepository{}
 	env.RegisterActivity(&TaskActivities{Repository:repo})
-	input:=TaskInput{ID:"task-e2e-1",Type:"diagnostic",Description:"Inspect cluster health",CreatedAt:time.Now().UTC()}
+	input:=TaskInput{TenantID:"tenant-test",CreatedBySubject:"subject-test",ID:"task-e2e-1",Type:"diagnostic",Description:"Inspect cluster health",CreatedAt:time.Now().UTC()}
 	env.ExecuteWorkflow(TaskWorkflow,input)
 	if !env.IsWorkflowCompleted() { t.Fatal("workflow did not complete") }
 	if err:=env.GetWorkflowError(); err!=nil { t.Fatalf("workflow error: %v",err) }
@@ -49,7 +50,9 @@ func TestTaskWorkflowPersistsSafeBlockedResult(t *testing.T) {
 
 func TestTaskAPIRejectsMalformedPaginationAndSetsSecurityHeaders(t *testing.T) {
 	repo := &memoryTaskRepository{}
-	handler := NewHTTPHandler(nil, "queue", nil, repo)
+	middleware, err := auth.NewMiddleware(context.Background(), "development", "", "")
+	if err != nil { t.Fatal(err) }
+	handler := middleware(NewHTTPHandler(nil, "queue", nil, repo))
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/tasks?limit=abc", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)

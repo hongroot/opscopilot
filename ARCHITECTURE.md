@@ -2,7 +2,7 @@
 
 ## Current implementation slice (M1)
 
-The Next.js web shell is under `web/`. It establishes the fixed nine-area navigation, global context selectors, enterprise layout and explicit empty/unconnected states. The 云端任务中心 is connected to the Go task API through a same-origin Next.js rewrite; it supports task creation, listing, status polling and cancellation. Infrastructure modules remain disconnected until real connectors are configured.
+The Next.js web shell is under `web/`. It establishes the fixed nine-area navigation, global context selectors, enterprise layout and explicit empty/unconnected states. The 云端任务中心 is connected to the Go task API through a same-origin Next.js rewrite; it supports task creation, listing, status polling and cancellation. A tenant-scoped Kubernetes read-only REST connector is implemented. Cluster metadata stores only a credential reference; secret bundles are mounted under a tenant-hashed directory and never stored in PostgreSQL. When a bundle is absent, the module returns an explicit disconnected/unavailable state. Cloud connectors and write-capable adapters remain disconnected.
 
 ```
 Client
@@ -38,10 +38,14 @@ Temporal is the durable workflow authority for this initial slice. The Compose d
 - Durable workflows: Temporal.
 - Data: PostgreSQL, Redis, pgvector, OpenSearch.
 - Telemetry: Prometheus, Thanos/Mimir, Grafana, Loki, Tempo, OpenTelemetry.
-- Infrastructure adapters: cloud APIs, Kubernetes, GPU/DCGM, CSI/storage, Volcano.
+- Infrastructure adapters: cloud APIs, Kubernetes read-only REST, GPU/DCGM, CSI/storage, Volcano.
 - Trust boundary: OIDC, RBAC/ABAC, Vault/KMS, mTLS, policy engine, approval, sandboxed execution.
 - Agent connectivity: MCP Gateway and A2A Federation.
 - Memory and evolution: four-tier memory, compression, signed Skill Registry, evaluation and controlled promotion.
+
+## Kubernetes connector boundary
+
+The first Kubernetes adapter exposes only HTTPS GET operations for server version, nodes, namespaces and pods. It verifies the configured CA, requires a bearer token from a tenant-hashed owner-only mounted JSON secret bundle, disables redirects, caps response sizes and returns truncation metadata. PostgreSQL stores only `credential_ref`; API payloads cannot submit kubeconfig or bearer tokens. The cluster registry is tenant-scoped and append-only except for disable. The adapter has no create/update/patch/delete methods and is not an executor. A live cluster is DISCONNECTED until an operator provisions the matching secret bundle and read-only ServiceAccount.
 
 ## Policy engine boundary
 

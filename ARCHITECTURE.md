@@ -13,7 +13,7 @@ Go HTTP API
   |  GET  /api/v1/tasks/{id}
   |  POST /api/v1/tasks/{id}/cancel
   v
-PostgreSQL task projection + append-only task event timeline
+PostgreSQL tenant-scoped task projection + append-only tenant-tagged task event timeline
   ^                 |
   |                 v
 Go HTTP API <--- Temporal Workflow Service
@@ -28,7 +28,7 @@ Go Temporal Worker
 Safe task activity (blocked until an approved connector is configured)
 ```
 
-Temporal is the durable workflow authority for this initial slice. The task center calls the Go API through Next.js same-origin route handlers, avoiding browser CORS coupling. The API does not execute infrastructure commands. The M1 activity intentionally returns a blocked state with an explicit explanation because cloud connectors, policy checks, approval, and executor isolation have not yet been implemented.
+Temporal is the durable workflow authority for this initial slice. The task center calls the Go API through Next.js same-origin route handlers, avoiding browser CORS coupling. The API does not execute infrastructure commands. Every task API request derives tenant and subject from the verified OIDC principal; repository reads and writes include tenant_id in their predicates. Workflow inputs carry the verified tenant scope so worker activities cannot fall back to global task updates. Existing rows are isolated under a legacy-only tenant during migration. The M1 activity intentionally returns a blocked state with an explicit explanation because cloud connectors, policy checks, approval, and executor isolation have not yet been implemented.
 
 ## Target architecture
 

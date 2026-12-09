@@ -7,10 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
-	"github.com/hongroot/opscopilot/internal/auth"
 	"github.com/hongroot/opscopilot/internal/authz"
 )
 
@@ -25,18 +25,18 @@ var ErrApprovalNotFound = errors.New("approval not found")
 var ErrApprovalConflict = errors.New("approval is no longer pending")
 
 type Approval struct {
-	ID              string    `json:"id"`
-	TenantID        string    `json:"tenant_id,omitempty"`
-	TaskID          string    `json:"task_id"`
-	Requester       string    `json:"requester_subject"`
-	RiskLevel       string    `json:"risk_level"`
-	Rationale       string    `json:"rationale"`
-	Status          string    `json:"status"`
-	Approver        string    `json:"approver_subject,omitempty"`
-	DecisionReason  string    `json:"decision_reason,omitempty"`
-	RequestedAt     time.Time `json:"requested_at"`
-	ExpiresAt       time.Time `json:"expires_at"`
-	DecidedAt       *time.Time `json:"decided_at,omitempty"`
+	ID string `json:"id"`
+	TenantID string `json:"tenant_id,omitempty"`
+	TaskID string `json:"task_id"`
+	Requester string `json:"requester_subject"`
+	RiskLevel string `json:"risk_level"`
+	Rationale string `json:"rationale"`
+	Status string `json:"status"`
+	Approver string `json:"approver_subject,omitempty"`
+	DecisionReason string `json:"decision_reason,omitempty"`
+	RequestedAt time.Time `json:"requested_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+	DecidedAt *time.Time `json:"decided_at,omitempty"`
 }
 
 type ApprovalRepository interface {
@@ -46,19 +46,15 @@ type ApprovalRepository interface {
 	ListApprovals(context.Context, string, string, int, int) ([]Approval, int, error)
 }
 
-// ChangeRisk is deliberately conservative: all infrastructure change tasks are
-// high risk until a trusted resource-aware policy engine can prove otherwise.
-// User-supplied task parameters never lower this classification.
+// ChangeRisk is conservative: all infrastructure changes are high risk until
+// trusted resource-aware policy can prove otherwise. Request parameters cannot lower risk.
 func ChangeRisk(task TaskState) (string, error) {
-	if task.Type != "change" {
-		return "", errors.New("approval is only available for change tasks")
-	}
+	if task.Type != "change" { return "", errors.New("approval is only available for change tasks") }
 	return "high", nil
 }
 
 func (h *HTTPHandler) requestApproval(w http.ResponseWriter, r *http.Request) {
-	principal, ok := requireAction(w, r, authz.ActionApprovalRequest)
-	if !ok { return }
+	principal, ok := requireAction(w, r, authz.ActionApprovalRequest); if !ok { return }
 	repo, ok := h.repository.(ApprovalRepository)
 	if !ok { writeError(w, http.StatusServiceUnavailable, "approval_unavailable", "approval persistence is unavailable"); return }
 	taskID := r.PathValue("id")
@@ -73,16 +69,12 @@ func (h *HTTPHandler) requestApproval(w http.ResponseWriter, r *http.Request) {
 	if body.Rationale == "" || len(body.Rationale) > 2000 { writeError(w, http.StatusUnprocessableEntity, "invalid_rationale", "rationale is required and must be at most 2000 characters"); return }
 	now := time.Now().UTC()
 	approval := Approval{ID:newApprovalID(), TenantID:principal.TenantID, TaskID:taskID, Requester:principal.Subject, RiskLevel:risk, Rationale:body.Rationale, Status:ApprovalPending, RequestedAt:now, ExpiresAt:now.Add(30*time.Minute)}
-	if err := repo.CreateApproval(r.Context(), approval); err != nil {
-		writeError(w, http.StatusConflict, "approval_exists", "a pending approval already exists or the request conflicts")
-		return
-	}
+	if err := repo.CreateApproval(r.Context(), approval); err != nil { writeError(w, http.StatusConflict, "approval_exists", "a pending approval already exists or the request conflicts"); return }
 	writeJSON(w, http.StatusCreated, map[string]any{"approval":approval, "execution_status":"not_executed"})
 }
 
 func (h *HTTPHandler) listApprovals(w http.ResponseWriter, r *http.Request) {
-	principal, ok := requireAction(w, r, authz.ActionApprovalRead)
-	if !ok { return }
+	principal, ok := requireAction(w, r, authz.ActionApprovalRead); if !ok { return }
 	repo, ok := h.repository.(ApprovalRepository)
 	if !ok { writeError(w, http.StatusServiceUnavailable, "approval_unavailable", "approval persistence is unavailable"); return }
 	limit, offset := 25, 0
@@ -96,8 +88,7 @@ func (h *HTTPHandler) listApprovals(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *HTTPHandler) decideApproval(w http.ResponseWriter, r *http.Request) {
-	principal, ok := requireAction(w, r, authz.ActionApprovalDecide)
-	if !ok { return }
+	principal, ok := requireAction(w, r, authz.ActionApprovalDecide); if !ok { return }
 	repo, ok := h.repository.(ApprovalRepository)
 	if !ok { writeError(w,http.StatusServiceUnavailable,"approval_unavailable","approval persistence is unavailable"); return }
 	var body struct { Decision string `json:"decision"`; Reason string `json:"reason"` }
@@ -110,8 +101,7 @@ func (h *HTTPHandler) decideApproval(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err,ErrApprovalNotFound) { writeError(w,http.StatusNotFound,"approval_not_found","approval was not found"); return }
 	if err!=nil { writeError(w,http.StatusServiceUnavailable,"approval_unavailable","could not load approval"); return }
 	if approval.Requester==principal.Subject { writeError(w,http.StatusForbidden,"self_approval_forbidden","requesters cannot approve or reject their own change"); return }
-	status:=ApprovalApproved
-	if body.Decision=="reject" { status=ApprovalRejected }
+	status:=ApprovalApproved; if body.Decision=="reject" { status=ApprovalRejected }
 	updated,err:=repo.DecideApproval(r.Context(),principal.TenantID,approval.ID,principal.Subject,status,body.Reason,time.Now().UTC())
 	if errors.Is(err,ErrApprovalConflict) { writeError(w,http.StatusConflict,"approval_not_pending","approval is expired or already decided"); return }
 	if errors.Is(err,ErrApprovalNotFound) { writeError(w,http.StatusNotFound,"approval_not_found","approval was not found"); return }
@@ -124,7 +114,7 @@ func decodeApprovalJSON(w http.ResponseWriter,r *http.Request,dst any) error {
 	decoder:=json.NewDecoder(r.Body); decoder.DisallowUnknownFields()
 	if err:=decoder.Decode(dst); err!=nil{return err}
 	var trailing any
-	if err:=decoder.Decode(&trailing); err==nil{return errors.New("multiple JSON values")}
+	if err:=decoder.Decode(&trailing); !errors.Is(err,io.EOF) { return errors.New("request must contain exactly one JSON value") }
 	return nil
 }
 
@@ -133,5 +123,3 @@ func newApprovalID() string {
 	if _,err:=rand.Read(raw[:]); err!=nil{return time.Now().UTC().Format("20060102150405.000000000")}
 	return hex.EncodeToString(raw[:])
 }
-
-var _ = auth.Principal{}

@@ -51,3 +51,13 @@ func TestPolicyAdministrationIsOpsAdminOnly(t *testing.T) {
 		if err:=Authorize(operator,action,"tenant-a");err==nil{t.Fatalf("operator unexpectedly allowed %s",action)}
 	}
 }
+
+
+func TestApprovalRevocationAndAuditReadAreAdminOnly(t *testing.T) {
+	admin:=auth.Principal{Subject:"admin",TenantID:"tenant-a",Roles:[]string{"ops_admin"}}
+	approver:=auth.Principal{Subject:"approver",TenantID:"tenant-a",Roles:[]string{"ops_approver"}}
+	for _,action:=range []Action{ActionApprovalRevoke,ActionAuditRead}{
+		if err:=Authorize(admin,action,"tenant-a");err!=nil{t.Fatalf("admin denied %s: %v",action,err)}
+		if err:=Authorize(approver,action,"tenant-a");err==nil{t.Fatalf("approver unexpectedly allowed %s",action)}
+	}
+}

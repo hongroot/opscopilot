@@ -81,6 +81,7 @@ jobs:
           persisted_status=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["task"]["status"])' <<< "$persisted")
           test "$persisted_status" = "blocked"
           curl -fsS http://localhost:3000/tasks >/dev/null
+          curl -fsS http://localhost:3000/kubernetes | grep -q "Kubernetes 运维中心"
           echo "E2E passed: task=$task_id status=$persisted_status temporal_recovered_after_server_restart=true worker_recovered_after_queue_pause=true persisted_after_api_restart=true"
       - name: Collect service logs on failure
         if: failure()

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/hongroot/opscopilot/internal/auth"
+	"github.com/hongroot/opscopilot/internal/authz"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
@@ -189,8 +190,8 @@ func (h *HTTPHandler) routes() {
 }
 
 func (h *HTTPHandler) health(w http.ResponseWriter, r *http.Request) {
-	principal, ok := auth.FromContext(r.Context())
-	if !ok { writeError(w, http.StatusUnauthorized, "unauthorized", "authenticated tenant identity is required"); return }
+	principal, ok := requireAction(w,r,authz.ActionHealthRead)
+	if !ok { return }
 	if _, _, err := h.repository.ListTasks(r.Context(), principal.TenantID, 1, 0); err != nil {
 		writeError(w, http.StatusServiceUnavailable, "database_unavailable", "task persistence is unavailable")
 		return
@@ -213,8 +214,8 @@ func (h *HTTPHandler) createTask(w http.ResponseWriter, r *http.Request) {
 	if err := ValidateTaskRequest(req); err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "invalid_task", err.Error()); return
 	}
-	principal, ok := auth.FromContext(r.Context())
-	if !ok || strings.TrimSpace(principal.TenantID) == "" || strings.TrimSpace(principal.Subject) == "" { writeError(w, http.StatusUnauthorized, "unauthorized", "authenticated tenant identity is required"); return }
+	principal, ok := requireAction(w,r,authz.ActionTaskCreate)
+	if !ok { return }
 	id := newTaskID()
 	input := TaskInput{TenantID:principal.TenantID, CreatedBySubject:principal.Subject, ID:id, Type:strings.TrimSpace(req.Type), Description:strings.TrimSpace(req.Description), Parameters:req.Parameters, CreatedAt:time.Now().UTC()}
 	if err := h.repository.CreateTask(r.Context(), input); err != nil {
@@ -247,8 +248,8 @@ func (h *HTTPHandler) listTasks(w http.ResponseWriter, r *http.Request) {
 	if limit < 1 || limit > 100 || offset < 0 {
 		writeError(w, http.StatusBadRequest, "invalid_pagination", "limit must be 1..100 and offset must be non-negative"); return
 	}
-	principal, ok := auth.FromContext(r.Context())
-	if !ok { writeError(w, http.StatusUnauthorized, "unauthorized", "authenticated tenant identity is required"); return }
+	principal, ok := requireAction(w,r,authz.ActionTaskRead)
+	if !ok { return }
 	tasks, total, err := h.repository.ListTasks(r.Context(), principal.TenantID, limit, offset)
 	if err != nil { writeError(w, http.StatusServiceUnavailable, "task_list_unavailable", "could not load tasks"); return }
 	writeJSON(w, http.StatusOK, map[string]any{"tasks":tasks, "total":total, "limit":limit, "offset":offset})
@@ -257,8 +258,8 @@ func (h *HTTPHandler) listTasks(w http.ResponseWriter, r *http.Request) {
 func (h *HTTPHandler) getTask(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" { writeError(w, http.StatusBadRequest, "invalid_task_id", "task id is required"); return }
-	principal, ok := auth.FromContext(r.Context())
-	if !ok { writeError(w, http.StatusUnauthorized, "unauthorized", "authenticated tenant identity is required"); return }
+	principal, ok := requireAction(w,r,authz.ActionTaskRead)
+	if !ok { return }
 	state, err := h.repository.GetTask(r.Context(), principal.TenantID, id)
 	if errors.Is(err, ErrTaskNotFound) { writeError(w, http.StatusNotFound, "task_not_found", "task was not found"); return }
 	if err != nil { writeError(w, http.StatusServiceUnavailable, "task_state_unavailable", "could not load task state"); return }
@@ -268,8 +269,8 @@ func (h *HTTPHandler) getTask(w http.ResponseWriter, r *http.Request) {
 func (h *HTTPHandler) cancelTask(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" { writeError(w, http.StatusBadRequest, "invalid_task_id", "task id is required"); return }
-	principal, ok := auth.FromContext(r.Context())
-	if !ok { writeError(w, http.StatusUnauthorized, "unauthorized", "authenticated tenant identity is required"); return }
+	principal, ok := requireAction(w,r,authz.ActionTaskCancel)
+	if !ok { return }
 	state, err := h.repository.GetTask(r.Context(), principal.TenantID, id)
 	if errors.Is(err, ErrTaskNotFound) { writeError(w, http.StatusNotFound, "task_not_found", "task was not found"); return }
 	if err != nil { writeError(w, http.StatusServiceUnavailable, "task_state_unavailable", "could not load task"); return }
@@ -302,4 +303,17 @@ func securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Frame-Options", "DENY")
 		next.ServeHTTP(w, r)
 	})
+}
+
+func requireAction(w http.ResponseWriter, r *http.Request, action authz.Action) (auth.Principal,bool) {
+	principal, ok := auth.FromContext(r.Context())
+	if !ok || strings.TrimSpace(principal.Subject)=="" || strings.TrimSpace(principal.TenantID)=="" {
+		writeError(w,http.StatusUnauthorized,"unauthorized","authenticated tenant identity is required")
+		return auth.Principal{},false
+	}
+	if err:=authz.Authorize(principal,action,principal.TenantID); err!=nil {
+		writeError(w,http.StatusForbidden,"forbidden","the authenticated role is not permitted to perform this action")
+		return auth.Principal{},false
+	}
+	return principal,true
 }

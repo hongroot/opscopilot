@@ -36,8 +36,8 @@ type KubernetesRepository interface {
 
 type KubernetesReader interface {
 	Summary(context.Context,k8s.ClusterRef)(k8s.Summary,error)
-	ListNodes(context.Context,k8s.ClusterRef,int)([]k8s.Node,error)
-	ListPods(context.Context,k8s.ClusterRef,string,int)([]k8s.Pod,error)
+	ListNodes(context.Context,k8s.ClusterRef,int)([]k8s.Node,bool,error)
+	ListPods(context.Context,k8s.ClusterRef,string,int)([]k8s.Pod,bool,error)
 }
 
 func (h *HTTPHandler) createKubernetesCluster(w http.ResponseWriter,r *http.Request){
@@ -96,16 +96,16 @@ func (h *HTTPHandler) listKubernetesNodes(w http.ResponseWriter,r *http.Request)
 	cluster,ok:=h.getKubernetesCluster(w,r);if !ok{return}
 	limit,err:=strconv.Atoi(r.URL.Query().Get("limit"));if r.URL.Query().Get("limit")==""{limit=50}
 	if err!=nil||limit<1||limit>100{writeError(w,http.StatusBadRequest,"invalid_limit","limit must be 1..100");return}
-	items,err:=h.k8s.ListNodes(r.Context(),k8s.ClusterRef{TenantID:cluster.TenantID,ClusterID:cluster.ClusterID,CredentialRef:cluster.CredentialRef},limit)
+	items,truncated,err:=h.k8s.ListNodes(r.Context(),k8s.ClusterRef{TenantID:cluster.TenantID,ClusterID:cluster.ClusterID,CredentialRef:cluster.CredentialRef},limit)
 	if err!=nil{writeError(w,http.StatusServiceUnavailable,"kubernetes_unavailable","Kubernetes node query failed");return}
-	writeJSON(w,http.StatusOK,map[string]any{"nodes":items,"count":len(items),"read_only":true})
+	writeJSON(w,http.StatusOK,map[string]any{"nodes":items,"count":len(items),"truncated":truncated,"read_only":true})
 }
 
 func (h *HTTPHandler) listKubernetesPods(w http.ResponseWriter,r *http.Request){
 	cluster,ok:=h.getKubernetesCluster(w,r);if !ok{return}
 	limit,err:=strconv.Atoi(r.URL.Query().Get("limit"));if r.URL.Query().Get("limit")==""{limit=50}
 	if err!=nil||limit<1||limit>100{writeError(w,http.StatusBadRequest,"invalid_limit","limit must be 1..100");return}
-	items,err:=h.k8s.ListPods(r.Context(),k8s.ClusterRef{TenantID:cluster.TenantID,ClusterID:cluster.ClusterID,CredentialRef:cluster.CredentialRef},r.URL.Query().Get("namespace"),limit)
+	items,truncated,err:=h.k8s.ListPods(r.Context(),k8s.ClusterRef{TenantID:cluster.TenantID,ClusterID:cluster.ClusterID,CredentialRef:cluster.CredentialRef},r.URL.Query().Get("namespace"),limit)
 	if err!=nil{writeError(w,http.StatusServiceUnavailable,"kubernetes_unavailable","Kubernetes pod query failed");return}
-	writeJSON(w,http.StatusOK,map[string]any{"pods":items,"count":len(items),"read_only":true})
+	writeJSON(w,http.StatusOK,map[string]any{"pods":items,"count":len(items),"truncated":truncated,"read_only":true})
 }

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,12 +14,12 @@ import (
 	"github.com/hongroot/opscopilot/internal/auth"
 )
 
-type memoryTaskRepository struct { states []TaskState; events []string; audit []AuditEvent }
+type memoryTaskRepository struct { states []TaskState; events []string; audit []AuditEvent; auditErr error }
 func (m *memoryTaskRepository) CreateTask(context.Context, TaskInput) error { return nil }
 func (m *memoryTaskRepository) UpdateTask(_ context.Context, _ string, state TaskState, event string) error { m.states=append(m.states,state); m.events=append(m.events,event); return nil }
 func (m *memoryTaskRepository) GetTask(context.Context,string,string)(TaskState,error){ return TaskState{},ErrTaskNotFound }
 func (m *memoryTaskRepository) ListTasks(context.Context,string,int,int)([]TaskState,int,error){ return nil,0,nil }
-func (m *memoryTaskRepository) AppendAudit(_ context.Context,e AuditEvent) error { m.audit=append(m.audit,e); return nil }
+func (m *memoryTaskRepository) AppendAudit(_ context.Context,e AuditEvent) error { if m.auditErr!=nil{return m.auditErr}; m.audit=append(m.audit,e); return nil }
 
 func TestValidateTaskRequest(t *testing.T) {
 	tests := []struct { name string; req TaskRequest; wantErr bool }{
@@ -115,4 +116,16 @@ func TestTaskAPIEnforcesRolePermissions(t *testing.T) {
 	if got:=request(http.MethodGet,"/api/v1/tasks","");got.Code!=http.StatusOK { t.Fatalf("viewer list status=%d, want 200",got.Code) }
 	if got:=request(http.MethodPost,"/api/v1/tasks",`{"type":"diagnostic","description":"inspect"}`);got.Code!=http.StatusForbidden { t.Fatalf("viewer create status=%d, want 403",got.Code) }
 	if got:=request(http.MethodPost,"/api/v1/tasks/task-1/cancel","");got.Code!=http.StatusForbidden { t.Fatalf("viewer cancel status=%d, want 403",got.Code) }
+	if len(repo.audit)!=6 { t.Fatalf("audit event count=%d, want 6 (attempt + outcome for each request)",len(repo.audit)) }
+	if repo.audit[3].Outcome!="attempt" || repo.audit[4].Outcome!="denied" { t.Fatalf("denied request audit sequence incorrect: %#v",repo.audit[3:5]) }
+}
+
+func TestTaskAPIFailsClosedWhenAuditLedgerUnavailable(t *testing.T) {
+	repo:=&memoryTaskRepository{auditErr:errors.New("audit database unavailable")}
+	handler:=NewHTTPHandler(nil,"queue",nil,repo)
+	principal:=auth.Principal{Subject:"operator-1",TenantID:"tenant-a",Roles:[]string{"ops_operator"}}
+	req:=httptest.NewRequest(http.MethodGet,"/api/v1/tasks",nil)
+	req=req.WithContext(auth.WithPrincipal(req.Context(),principal))
+	rec:=httptest.NewRecorder();handler.ServeHTTP(rec,req)
+	if rec.Code!=http.StatusServiceUnavailable { t.Fatalf("status=%d, want 503 when audit append fails",rec.Code) }
 }

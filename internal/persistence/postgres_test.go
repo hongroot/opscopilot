@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hongroot/opscopilot/internal/app"
+	"github.com/hongroot/opscopilot/internal/policy"
 )
 
 func TestPostgresTaskLifecycle(t *testing.T) {
@@ -102,4 +103,32 @@ func TestApprovalPersistenceEnforcesTenantAndTwoPersonDecision(t *testing.T) {
 	var status string
 	if err:=repo.db.QueryRowContext(ctx,`SELECT status FROM task_approvals WHERE tenant_id=$1 AND id=$2`,tenant,a.ID).Scan(&status);err!=nil{t.Fatal(err)}
 	if status!=app.ApprovalApproved{t.Fatalf("persisted status=%q",status)}
+}
+
+
+func TestPolicyPersistenceTenantScopeAndImmutableDisable(t *testing.T) {
+	dsn:=os.Getenv("DATABASE_URL")
+	if dsn=="" { t.Skip("DATABASE_URL is not set; PostgreSQL integration test skipped") }
+	ctx,cancel:=context.WithTimeout(context.Background(),15*time.Second);defer cancel()
+	repo,err:=OpenPostgres(ctx,dsn);if err!=nil{t.Fatal(err)};defer repo.Close()
+	id:=fmt.Sprintf("policy-%d",time.Now().UnixNano())
+	tenant:="policy-tenant-"+fmt.Sprint(time.Now().UnixNano())
+	rule:=policy.Rule{ID:id,TenantID:tenant,Name:"production deploy",Action:"k8s:deploy",Effect:policy.EffectAllow,Priority:100,SubjectRoles:[]string{"ops_operator"},Environment:"production",ResourceKind:"deployment",RequiredLabels:map[string]string{"team":"platform"},Enabled:true,CreatedBy:"policy-admin"}
+	if err:=repo.CreatePolicy(ctx,rule);err!=nil{t.Fatalf("create policy: %v",err)}
+	items,total,err:=repo.ListPolicies(ctx,tenant,false,10,0)
+	if err!=nil{t.Fatal(err)}
+	if total!=1||len(items)!=1{t.Fatalf("tenant policy list total=%d items=%d",total,len(items))}
+	got:=items[0]
+	if got.Environment!="production"||got.ResourceKind!="deployment"||got.RequiredLabels["team"]!="platform"||got.SubjectRoles[0]!="ops_operator"{t.Fatalf("policy selectors not persisted: %#v",got)}
+	other,otherTotal,err:=repo.ListPolicies(ctx,"other-tenant",true,10,0)
+	if err!=nil{t.Fatal(err)}
+	if otherTotal!=0||len(other)!=0{t.Fatalf("cross-tenant policy visible: %#v",other)}
+	if err:=repo.DisablePolicy(ctx,tenant,id,time.Now().UTC());err!=nil{t.Fatalf("disable policy: %v",err)}
+	active,activeTotal,err:=repo.ListPolicies(ctx,tenant,false,10,0)
+	if err!=nil{t.Fatal(err)}
+	if activeTotal!=0||len(active)!=0{t.Fatalf("disabled policy remained active: %#v",active)}
+	all,allTotal,err:=repo.ListPolicies(ctx,tenant,true,10,0)
+	if err!=nil{t.Fatal(err)}
+	if allTotal!=1||len(all)!=1||all[0].Enabled{t.Fatalf("disabled history not retained: %#v",all)}
+	if _,err:=repo.db.ExecContext(ctx,`DELETE FROM policy_rules WHERE tenant_id=$1 AND id=$2`,tenant,id);err==nil{t.Fatal("policy ledger accepted DELETE")}
 }

@@ -40,6 +40,7 @@
 
 ### Reliability
 - Added PostgreSQL lifecycle integration coverage and four-starter concurrent migration test.
+- Persist Temporal dev-server SQLite state in a named volume and extend Compose E2E to restart Temporal while a workflow is queued, then verify it resumes.
 - Compose E2E verifies queued work resumes after worker outage, persistence survives API restart and task center remains available.
 
 ### Security

@@ -17,7 +17,11 @@ services:
 
   temporal:
     image: temporalio/temporal:latest
-    command: server start-dev --ip 0.0.0.0 --ui-port 8088
+    # Development-only: ensure the process can write to a fresh named volume.
+    user: "0:0"
+    volumes:
+      - temporal-data:/var/lib/temporal
+    command: server start-dev --ip 0.0.0.0 --ui-port 8088 --db-filename /var/lib/temporal/temporal.db
     ports:
       - "7233:7233"
       - "8088:8088"
@@ -68,4 +72,5 @@ services:
         condition: service_healthy
 
 volumes:
+  temporal-data:
   postgres-data:

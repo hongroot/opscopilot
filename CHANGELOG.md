@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Kubernetes UI
+- Add the initial Kubernetes operations page with tenant cluster registration/list/disable, live cluster summary, node/pod tables, bounded list indicators and explicit disconnected/error states.
+- Connect the fixed Kubernetes navigation item to the live page.
+
 ### Kubernetes
 - Add tenant-scoped Kubernetes cluster registry storing credential references only.
 - Add read-only HTTPS REST adapter for cluster version, nodes, namespaces and pods with CA validation, tenant-hashed owner-only secret bundles, bounded responses and explicit truncation flags.

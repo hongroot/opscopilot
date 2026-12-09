@@ -78,6 +78,12 @@ func TestAuditLedgerHashChainAndAppendOnly(t *testing.T) {
 	if err:=repo.AppendAudit(ctx,first);err!=nil{t.Fatalf("append first audit event: %v",err)}
 	second:=first;second.Outcome="success";second.HTTPStatus=200;second.CreatedAt=time.Now().UTC()
 	if err:=repo.AppendAudit(ctx,second);err!=nil{t.Fatalf("append second audit event: %v",err)}
+	verification,err:=repo.VerifyAuditChain(ctx,tenant)
+	if err!=nil{t.Fatalf("verify audit chain: %v",err)}
+	if !verification.Valid||!verification.ChainLinked||verification.EventCount!=2{t.Fatalf("audit verification failed: %#v",verification)}
+	exported,err:=repo.ListAuditEvents(ctx,tenant,0,10)
+	if err!=nil{t.Fatalf("list audit events: %v",err)}
+	if len(exported)!=2||exported[0].CanonicalPayload==""{t.Fatalf("audit export omitted canonical payload: %#v",exported)}
 	var previous,hash string
 	if err:=repo.db.QueryRowContext(ctx,`SELECT previous_hash,event_hash FROM audit_events WHERE tenant_id=$1 ORDER BY id DESC LIMIT 1`,tenant).Scan(&previous,&hash);err!=nil{t.Fatal(err)}
 	if previous=="" || hash=="" || previous==hash { t.Fatalf("invalid hash chain previous=%q current=%q",previous,hash) }

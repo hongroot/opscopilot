@@ -17,21 +17,19 @@
 
 ## M1 acceptance criteria
 
-- [x] Go API bootstrap and task endpoints implemented.
-- [x] Temporal workflow and worker registration implemented.
+- [x] Go API, task endpoints, Temporal workflow and worker.
 - [x] Safe behavior: no infrastructure action without connector/policy/approval.
-- [x] Next.js shell with fixed nine-navigation structure and honest disconnected states.
-- [x] Docker Compose development topology and CI workflows added.
-- [x] Go dependency resolution, tests and build verified by GitHub Actions.
-- [x] PostgreSQL durable task projection and append-only task event history implemented.
-- [x] Migration serialization and concurrent startup test implemented.
-- [x] Compose E2E verifies queued work resumes after worker outage, API restart, PostgreSQL persistence and task-center availability.
-- [ ] Real Temporal server process restart/recovery test.
-- [ ] Authentication, trusted identity propagation and tenant isolation.
-- [ ] RBAC/ABAC and tenant-scoped authorization.
+- [x] Next.js task center, Compose topology and CI workflows.
+- [x] PostgreSQL durable task projection, event history and serialized migrations.
+- [x] Compose E2E verifies queued work resumes after worker outage, API restart and PostgreSQL persistence.
+- [x] OIDC issuer/signature/audience verification middleware and required tenant claim extraction implemented.
+- [x] Development identity is explicit and unknown auth modes fail closed.
+- [ ] Tenant-scoped task/event persistence and tenant-filtered repository/API methods.
+- [ ] RBAC/ABAC and tenant-scoped authorization tests.
 - [ ] Authentication-bound audit identity and tamper-evident audit retention.
 - [ ] Approval and policy lifecycle.
+- [ ] Real Temporal server process restart/recovery test.
 - [ ] Production-grade runtime/deployment hardening.
 - [ ] Real read-only cloud/Kubernetes connector and end-to-end diagnostic verification.
 
-M1 remains IN_PROGRESS until the security and production-readiness criteria above are implemented and verified.
+OIDC identity verification is not equivalent to tenant isolation. M1 remains IN_PROGRESS until tenant filtering, authorization, audit and approval criteria are implemented and verified.

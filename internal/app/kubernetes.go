@@ -103,8 +103,8 @@ func (h *HTTPHandler) listKubernetesNodes(w http.ResponseWriter,r *http.Request)
 
 func (h *HTTPHandler) listKubernetesPods(w http.ResponseWriter,r *http.Request){
 	cluster,ok:=h.getKubernetesCluster(w,r);if !ok{return}
-	limit,err:=strconv.Atoi(r.URL.Query().Get("limit"));if r.URL.Query().Get("limit")==""{limit=50}
-	if err!=nil||limit<1||limit>100{writeError(w,http.StatusBadRequest,"invalid_limit","limit must be 1..100");return}
+	limit,err:=parseKubernetesLimit(r.URL.Query().Get("limit"))
+	if err!=nil{writeError(w,http.StatusBadRequest,"invalid_limit","limit must be 1..100");return}
 	items,truncated,err:=h.k8s.ListPods(r.Context(),k8s.ClusterRef{TenantID:cluster.TenantID,ClusterID:cluster.ClusterID,CredentialRef:cluster.CredentialRef},r.URL.Query().Get("namespace"),limit)
 	if err!=nil{writeKubernetesConnectorError(w,err,"Kubernetes pod query failed");return}
 	writeJSON(w,http.StatusOK,map[string]any{"pods":items,"count":len(items),"truncated":truncated,"read_only":true})

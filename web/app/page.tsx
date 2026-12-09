@@ -59,13 +59,14 @@ export default function HomePage() {
               <div key={item.label}>
                 <button className={`nav-item ${selected ? "active" : ""}`} onClick={() => {
                   if (item.label === "云端任务中心") { window.location.href = "/tasks"; return; }
+                  if (item.label === "Kubernetes 运维中心") { window.location.href = "/kubernetes"; return; }
                   if (item.children) setExpanded(!expanded);
                   setActive(item.children ? (active === "集群管理" ? item.label : "集群管理") : item.label);
                 }}>
                   <Icon size={17} strokeWidth={1.8} />
                   <span>{item.label}</span>
                   {item.children ? (expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />) : null}
-                  {["Kubernetes 运维中心", "AI GPU 与调度中心", "可观测与诊断中心", "项目与域名可用性中心", "成本与容量治理中心", "智能 Agent 工作台"].includes(item.label) && <span className="nav-tag">规划中</span>}
+                  {["AI GPU 与调度中心", "可观测与诊断中心", "项目与域名可用性中心", "成本与容量治理中心", "智能 Agent 工作台"].includes(item.label) && <span className="nav-tag">规划中</span>}
                 </button>
                 {item.children && expanded && <div className="subnav">{item.children.map((child) => <button key={child} className={active === child ? "selected" : ""} onClick={() => setActive(child)}>{child}</button>)}</div>}
               </div>

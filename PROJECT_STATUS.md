@@ -5,7 +5,7 @@ Last updated: 2026-12-09
 ## Repository baseline
 - Repository: hongroot/opscopilot
 - Default branch: main
-- Implementation is being built on the M1 feature branch.
+- M1 foundation is merged to main; current active development is M7 Kubernetes read-only integration and UI.
 
 ## Current milestone
 
@@ -42,14 +42,19 @@ Not yet implemented:
 - Production-grade Temporal cluster persistence/HA, backup/restore and deployment hardening; Compose SQLite persistence is development-only.
 - Live Kubernetes credential provisioning and acceptance against a real cluster; broader K8s resources, events/metrics correlation and multi-cluster diagnostics.
 - Cloud provider connectors, GPU/DCGM, CSI/storage, Volcano and isolated execution adapters.
+## Current M7 slice
+Status: IN_PROGRESS
+- PR #9 merged: tenant-scoped read-only Kubernetes REST connector, credential-reference registry and API; Go CI and Compose E2E passed.
+- PR #10 in progress: Next.js Kubernetes operations page consumes the live read-only APIs; frontend CI is pending.
+
 ## Verification
 - PR #8 adds persistent Temporal dev-server SQLite state and a queued-workflow server-restart E2E; final-head Go CI and Compose E2E passed.
-- PR #9 introduces the tenant-scoped read-only Kubernetes connector; CI is pending on its latest head.
+- PR #9 adds the tenant-scoped read-only Kubernetes connector; final-head Go CI and Compose E2E passed.
 - PR #7 adds approval revocation and canonical-payload audit verification/export; Go CI and Compose E2E passed on its final head.
 - Compose development mode is explicitly set in docker-compose.yml; it is not suitable for production exposure.
 
 ## Truth labels
-- REAL: API, Temporal integration, PostgreSQL persistence, task UI, OIDC middleware, Kubernetes read-only REST adapter code, tenant-scoped cluster registry and connector contract tests.
+- REAL: API, Temporal integration, PostgreSQL persistence, task UI, OIDC middleware, Kubernetes read-only REST adapter, tenant-scoped cluster registry, Kubernetes web operations page and connector contract tests.
 - DEVELOPMENT ONLY: fixed local developer principal when AUTH_MODE=development.
 - DISCONNECTED: no Kubernetes credential bundles or cloud credentials are provisioned; the K8s connector is available but has no live cluster configured.
 - TODO: trusted inventory-backed execution-time policy enforcement and execution-plan digest binding; external WORM archival/retention and trust anchors; production Temporal HA/backup; live Kubernetes acceptance and additional infrastructure adapters.

@@ -45,7 +45,7 @@ Temporal is the durable workflow authority for this initial slice. The Compose d
 
 ## Kubernetes connector boundary
 
-The first Kubernetes adapter exposes only HTTPS GET operations for server version, nodes, namespaces and pods. It verifies the configured CA, requires a bearer token from a tenant-hashed owner-only or dedicated-fsGroup-readable mounted JSON secret bundle, disables redirects, caps response sizes and returns truncation metadata. PostgreSQL stores only `credential_ref`; API payloads cannot submit kubeconfig or bearer tokens. The cluster registry is tenant-scoped and append-only except for disable. The adapter has no create/update/patch/delete methods and is not an executor. A live cluster is DISCONNECTED until an operator provisions the matching secret bundle and read-only ServiceAccount.
+The first Kubernetes adapter exposes only HTTPS GET operations for server version, nodes, namespaces and pods. The Next.js Kubernetes operations page consumes the tenant-scoped registry and these live APIs; it renders no synthetic cluster data and displays DISCONNECTED when the credential bundle is absent. It verifies the configured CA, requires a bearer token from a tenant-hashed owner-only or dedicated-fsGroup-readable mounted JSON secret bundle, disables redirects, caps response sizes and returns truncation metadata. PostgreSQL stores only `credential_ref`; API payloads cannot submit kubeconfig or bearer tokens. The cluster registry is tenant-scoped and append-only except for disable. The adapter has no create/update/patch/delete methods and is not an executor. A live cluster is DISCONNECTED until an operator provisions the matching secret bundle and read-only ServiceAccount.
 
 ## Policy engine boundary
 

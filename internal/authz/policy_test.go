@@ -26,3 +26,16 @@ func TestAuthorizeDeniesTenantAndIdentityMismatch(t *testing.T) {
 	}
 	for _,tt:=range tests { t.Run(tt.name,func(t *testing.T){if err:=Authorize(tt.p,ActionTaskRead,tt.tenant);err==nil{t.Fatal("expected deny")}}) }
 }
+
+
+func TestApprovalRoleSeparation(t *testing.T) {
+	operator:=auth.Principal{Subject:"operator",TenantID:"tenant-a",Roles:[]string{"ops_operator"}}
+	approver:=auth.Principal{Subject:"reviewer",TenantID:"tenant-a",Roles:[]string{"ops_approver"}}
+	admin:=auth.Principal{Subject:"admin",TenantID:"tenant-a",Roles:[]string{"ops_admin"}}
+	if err:=Authorize(operator,ActionApprovalRequest,"tenant-a");err!=nil{t.Fatalf("operator cannot request approval: %v",err)}
+	if err:=Authorize(operator,ActionApprovalDecide,"tenant-a");err==nil{t.Fatal("operator must not approve changes")}
+	if err:=Authorize(approver,ActionApprovalDecide,"tenant-a");err!=nil{t.Fatalf("approver cannot decide: %v",err)}
+	if err:=Authorize(approver,ActionApprovalRequest,"tenant-a");err==nil{t.Fatal("approver role must not request changes")}
+	if err:=Authorize(admin,ActionApprovalRequest,"tenant-a");err!=nil{t.Fatalf("admin cannot request: %v",err)}
+	if err:=Authorize(admin,ActionApprovalDecide,"tenant-a");err!=nil{t.Fatalf("admin cannot decide: %v",err)}
+}

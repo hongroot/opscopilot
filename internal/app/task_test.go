@@ -13,6 +13,7 @@ import (
 	"go.temporal.io/sdk/testsuite"
 	"github.com/hongroot/opscopilot/internal/auth"
 	"github.com/hongroot/opscopilot/internal/policy"
+	k8sconnector "github.com/hongroot/opscopilot/internal/connectors/kubernetes"
 )
 
 type memoryTaskRepository struct { states []TaskState; events []string; audit []AuditEvent; auditErr error; task TaskState; taskPlan TaskPlan; approvals map[string]Approval; policies map[string]policy.Rule; clusters map[string]KubernetesCluster }
@@ -297,6 +298,11 @@ func TestAuditVerificationAndExportAreAdminOnly(t *testing.T) {
 }
 
 
+type memoryKubernetesReader struct{}
+func (memoryKubernetesReader) Summary(_ context.Context,ref k8sconnector.ClusterRef)(k8sconnector.Summary,error){return k8sconnector.Summary{ClusterID:ref.ClusterID,ServerVersion:"v1.test"},nil}
+func (memoryKubernetesReader) ListNodes(context.Context,k8sconnector.ClusterRef,int)([]k8sconnector.Node,bool,error){return []k8sconnector.Node{{Name:"node-a",Ready:true}},true,nil}
+func (memoryKubernetesReader) ListPods(context.Context,k8sconnector.ClusterRef,string,int)([]k8sconnector.Pod,bool,error){return []k8sconnector.Pod{{Name:"pod-a",Namespace:"default",Phase:"Running"}},false,nil}
+
 func TestKubernetesClusterRegistryIsTenantScopedAndDisconnectedIsExplicit(t *testing.T) {
 	repo:=&memoryTaskRepository{}
 	handler:=NewHTTPHandler(nil,"queue",nil,repo)
@@ -324,4 +330,21 @@ func TestKubernetesClusterRegistryIsTenantScopedAndDisconnectedIsExplicit(t *tes
 	var other struct{Total int `json:"total"`}
 	if err:=json.Unmarshal(hidden.Body.Bytes(),&other);err!=nil{t.Fatal(err)}
 	if other.Total!=0{t.Fatalf("cross-tenant cluster leaked: %s",hidden.Body.String())}
+}
+
+
+func TestKubernetesResourceListLimitsAndTruncation(t *testing.T) {
+	repo:=&memoryTaskRepository{clusters:map[string]KubernetesCluster{"tenant-a/cluster-a":{TenantID:"tenant-a",ClusterID:"cluster-a",DisplayName:"Cluster A",CredentialRef:"cluster-a",Enabled:true}}}
+	handler:=NewHTTPHandler(nil,"queue",nil,repo,memoryKubernetesReader{})
+	viewer:=auth.Principal{Subject:"viewer",TenantID:"tenant-a",Roles:[]string{"ops_viewer"}}
+	request:=func(path string)*httptest.ResponseRecorder{
+		req:=httptest.NewRequest(http.MethodGet,path,nil);req=req.WithContext(auth.WithPrincipal(req.Context(),viewer))
+		rec:=httptest.NewRecorder();handler.ServeHTTP(rec,req);return rec
+	}
+	nodes:=request("/api/v1/kubernetes/clusters/cluster-a/nodes")
+	if nodes.Code!=http.StatusOK||!strings.Contains(nodes.Body.String(),`"truncated":true`){t.Fatalf("default node list or truncation failed: %d %s",nodes.Code,nodes.Body.String())}
+	pods:=request("/api/v1/kubernetes/clusters/cluster-a/pods")
+	if pods.Code!=http.StatusOK||!strings.Contains(pods.Body.String(),`"truncated":false`){t.Fatalf("default pod list failed: %d %s",pods.Code,pods.Body.String())}
+	invalid:=request("/api/v1/kubernetes/clusters/cluster-a/pods?limit=101")
+	if invalid.Code!=http.StatusBadRequest{t.Fatalf("oversized list limit status=%d, want 400",invalid.Code)}
 }

@@ -8,7 +8,7 @@ type Cluster = { cluster_id:string; display_name:string; credential_ref:string; 
 type Summary = { cluster_id:string; server_version:string; node_count:number; ready_node_count:number; namespace_count:number; pod_count:number; pod_phases:Record<string,number>; truncated:boolean };
 type Node = { name:string; ready:boolean; kubelet_version:string };
 type Pod = { name:string; namespace:string; phase:string; node_name:string; container_restarts:number };
-type K8sEvent = { name:string; namespace:string; type:string; reason:string; message:string; involved_kind:string; involved_name:string; count:number };
+type K8sEvent = { name:string; namespace:string; type:string; reason:string; message:string; involved_kind:string; involved_name:string; count:number; first_seen:string; last_seen:string };
 type Workload = { kind:string; name:string; namespace:string; desired_replicas:number; ready_replicas:number; available_replicas:number; updated_replicas:number };
 type Claim = { name:string; namespace:string; phase:string; storage_class:string; capacity:string; volume_name:string; access_modes:string[] };
 type Finding = { severity:string; code:string; resource_kind:string; namespace:string; resource_name:string; summary:string; evidence:string };
@@ -199,9 +199,9 @@ export default function KubernetesPage(){
           </section>
 
           <section className="panel">
-            <div className="panel-title"><div><h2><Activity size={15}/> Warning 事件</h2><p>事件消息经过长度限制和敏感值脱敏</p></div><span className="status-pill neutral">{events.length} 条</span></div>
+            <div className="panel-title"><div><h2><Activity size={15}/> Kubernetes 事件</h2><p>事件消息经过长度限制和敏感值脱敏；诊断规则重点分析 Warning 事件</p></div><span className="status-pill neutral">{events.length} 条</span></div>
             <div className="k8s-table-wrap"><table className="k8s-table"><thead><tr><th>时间</th><th>类型</th><th>原因</th><th>对象</th><th>事件消息</th><th>次数</th></tr></thead><tbody>
-              {events.map(event=><tr key={event.namespace+"/"+event.name}><td>{event.name}</td><td>{event.type}</td><td>{event.reason}</td><td>{event.involved_kind}/{event.involved_name}</td><td className="k8s-event-message">{event.message}</td><td>{event.count}</td></tr>)}
+              {events.map(event=><tr key={event.namespace+"/"+event.name}><td>{event.last_seen&&!event.last_seen.startsWith("0001-")?new Date(event.last_seen).toLocaleString():event.first_seen&&!event.first_seen.startsWith("0001-")?new Date(event.first_seen).toLocaleString():"—"}</td><td>{event.type}</td><td>{event.reason}</td><td>{event.involved_kind}/{event.involved_name}</td><td className="k8s-event-message">{event.message}</td><td>{event.count}</td></tr>)}
             </tbody></table>{events.length===0&&!loadingDetails&&<div className="k8s-table-empty">暂无 Warning 事件</div>}{truncatedEvents&&<div className="k8s-truncated">事件列表已截断。</div>}</div>
           </section>
 

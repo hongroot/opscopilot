@@ -2,7 +2,6 @@ package persistence
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"time"
@@ -57,4 +56,3 @@ func (p *Postgres) DisablePolicy(ctx context.Context,tenantID,id string,at time.
 	return nil
 }
 
-var _ sql.Scanner

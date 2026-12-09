@@ -199,6 +199,13 @@ func TestChangeApprovalRequiresIndependentApprover(t *testing.T) {
 	var final struct{Approval Approval `json:"approval"`;ExecutionStatus string `json:"execution_status"`}
 	if err:=json.Unmarshal(decided.Body.Bytes(),&final);err!=nil{t.Fatal(err)}
 	if final.Approval.Status!=ApprovalApproved||final.Approval.Approver!="reviewer"||final.ExecutionStatus!="not_executed"{t.Fatalf("unexpected decision result: %#v",final)}
+	unauthorized:=request(http.MethodPost,"/api/v1/approvals/"+payload.Approval.ID+"/revoke",`{"reason":"policy change"}`,operator)
+	if unauthorized.Code!=http.StatusForbidden{t.Fatalf("operator revoke status=%d, want 403",unauthorized.Code)}
+	revoked:=request(http.MethodPost,"/api/v1/approvals/"+payload.Approval.ID+"/revoke",`{"reason":"emergency stop"}`,auth.Principal{Subject:"admin",TenantID:"tenant-a",Roles:[]string{"ops_admin"}})
+	if revoked.Code!=http.StatusOK{t.Fatalf("admin revoke status=%d body=%s",revoked.Code,revoked.Body.String())}
+	var revokeResult struct{Approval Approval `json:"approval"`}
+	if err:=json.Unmarshal(revoked.Body.Bytes(),&revokeResult);err!=nil{t.Fatal(err)}
+	if revokeResult.Approval.Status!=ApprovalRevoked||revokeResult.Approval.RevokedBy!="admin"{t.Fatalf("unexpected revocation: %#v",revokeResult.Approval)}
 }
 
 func TestChangeRiskCannotBeLoweredByTaskParameters(t *testing.T) {

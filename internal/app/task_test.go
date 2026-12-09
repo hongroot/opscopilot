@@ -253,3 +253,28 @@ func TestPolicyManagementAndPreviewAreAdvisoryOnly(t *testing.T) {
 	disabled:=request(http.MethodPost,"/api/v1/policies/"+result.Policy.ID+"/disable","",admin)
 	if disabled.Code!=http.StatusOK{t.Fatalf("disable policy status=%d body=%s",disabled.Code,disabled.Body.String())}
 }
+
+
+func TestAuditVerificationAndExportAreAdminOnly(t *testing.T) {
+	repo:=&memoryTaskRepository{}
+	handler:=NewHTTPHandler(nil,"queue",nil,repo)
+	admin:=auth.Principal{Subject:"admin",TenantID:"tenant-a",Roles:[]string{"ops_admin"}}
+	viewer:=auth.Principal{Subject:"viewer",TenantID:"tenant-a",Roles:[]string{"ops_viewer"}}
+	if err:=repo.AppendAudit(context.Background(),AuditEvent{TenantID:"tenant-a",ActorSubject:"user",Action:"GET /healthz",Outcome:"success",HTTPStatus:200,ResourcePath:"/healthz",CreatedAt:time.Now().UTC()});err!=nil{t.Fatal(err)}
+	request:=func(path string,p auth.Principal)*httptest.ResponseRecorder{
+		req:=httptest.NewRequest(http.MethodGet,path,nil);req=req.WithContext(auth.WithPrincipal(req.Context(),p))
+		rec:=httptest.NewRecorder();handler.ServeHTTP(rec,req);return rec
+	}
+	denied:=request("/api/v1/audit/verify",viewer)
+	if denied.Code!=http.StatusForbidden{t.Fatalf("viewer audit verify status=%d, want 403",denied.Code)}
+	verified:=request("/api/v1/audit/verify",admin)
+	if verified.Code!=http.StatusOK{t.Fatalf("admin audit verify status=%d body=%s",verified.Code,verified.Body.String())}
+	var result struct{Verification AuditVerification `json:"verification"`}
+	if err:=json.Unmarshal(verified.Body.Bytes(),&result);err!=nil{t.Fatal(err)}
+	if !result.Verification.Valid||!result.Verification.ChainLinked{t.Fatalf("audit verification failed: %#v",result.Verification)}
+	exported:=request("/api/v1/audit/export?limit=10",admin)
+	if exported.Code!=http.StatusOK{t.Fatalf("audit export status=%d body=%s",exported.Code,exported.Body.String())}
+	var export struct{Events []AuditEvent `json:"events"`}
+	if err:=json.Unmarshal(exported.Body.Bytes(),&export);err!=nil{t.Fatal(err)}
+	if len(export.Events)==0||export.Events[0].CanonicalPayload==""{t.Fatalf("audit export omitted canonical payload: %#v",export)}
+}

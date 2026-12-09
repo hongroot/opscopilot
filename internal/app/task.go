@@ -188,6 +188,9 @@ func (h *HTTPHandler) routes() {
 	h.mux.HandleFunc("GET /api/v1/tasks", h.listTasks)
 	h.mux.HandleFunc("GET /api/v1/tasks/{id}", h.getTask)
 	h.mux.HandleFunc("POST /api/v1/tasks/{id}/cancel", h.cancelTask)
+	h.mux.HandleFunc("POST /api/v1/tasks/{id}/approval", h.requestApproval)
+	h.mux.HandleFunc("GET /api/v1/approvals", h.listApprovals)
+	h.mux.HandleFunc("POST /api/v1/approvals/{id}/decision", h.decideApproval)
 }
 
 func (h *HTTPHandler) health(w http.ResponseWriter, r *http.Request) {

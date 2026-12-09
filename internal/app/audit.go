@@ -24,7 +24,7 @@ type AuditEvent struct {
 	ResourcePath string `json:"resource_path"`
 	PreviousHash string `json:"previous_hash"`
 	EventHash string `json:"event_hash"`
-	CanonicalPayload string `json:"-"`
+	CanonicalPayload string `json:"canonical_payload"`
 	CreatedAt time.Time `json:"created_at"`
 }
 

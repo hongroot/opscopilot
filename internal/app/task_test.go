@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -68,4 +69,33 @@ func TestTaskAPIRejectsTrailingJSON(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest { t.Fatalf("status=%d, want 400", rec.Code) }
+}
+
+func TestTemporalPayloadRetainsTenantScope(t *testing.T) {
+	input := TaskInput{TenantID:"tenant-a",CreatedBySubject:"subject-a",ID:"task-1",Type:"diagnostic",Description:"inspect"}
+	encoded, err := json.Marshal(input)
+	if err != nil { t.Fatal(err) }
+	var decoded TaskInput
+	if err := json.Unmarshal(encoded,&decoded); err != nil { t.Fatal(err) }
+	if decoded.TenantID != input.TenantID || decoded.CreatedBySubject != input.CreatedBySubject {
+		t.Fatalf("Temporal task payload lost tenant ownership: %#v",decoded)
+	}
+
+	state := TaskState{TenantID:"tenant-a",ID:"task-1",Status:TaskStatusCancelled}
+	encoded, err = json.Marshal(state)
+	if err != nil { t.Fatal(err) }
+	var decodedState TaskState
+	if err := json.Unmarshal(encoded,&decodedState); err != nil { t.Fatal(err) }
+	if decodedState.TenantID != state.TenantID {
+		t.Fatalf("Temporal activity state lost tenant scope: %#v",decodedState)
+	}
+}
+
+func TestTaskAPICreateRequiresAuthenticatedPrincipal(t *testing.T) {
+	repo := &memoryTaskRepository{}
+	handler := NewHTTPHandler(nil,"queue",nil,repo)
+	req := httptest.NewRequest(http.MethodPost,"/api/v1/tasks",strings.NewReader(`{"type":"diagnostic","description":"inspect"}`))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec,req)
+	if rec.Code != http.StatusUnauthorized { t.Fatalf("status=%d, want 401",rec.Code) }
 }

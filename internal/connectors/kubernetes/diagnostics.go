@@ -179,6 +179,6 @@ func sanitizeEventMessage(message string)string{
 	message=strings.TrimSpace(message)
 	if len(message)>500{message=message[:500]}
 	lower:=strings.ToLower(message)
-	for _,key:=range []string{"bearer ","token=","password=","secret=","authorization:"}{if idx:=strings.Index(lower,key);idx>=0{message=message[:idx]+"[redacted]";lower=strings.ToLower(message)}}
+	for _,key:=range []string{"bearer ","token=","token:","password=","password:","secret=","secret:","authorization:","authorization="}{if idx:=strings.Index(lower,key);idx>=0{message=message[:idx]+"[redacted]";lower=strings.ToLower(message)}}
 	return message
 }

@@ -1,0 +1,68 @@
+package app
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"go.temporal.io/sdk/testsuite"
+)
+
+type memoryTaskRepository struct { states []TaskState; events []string }
+func (m *memoryTaskRepository) CreateTask(context.Context, TaskInput) error { return nil }
+func (m *memoryTaskRepository) UpdateTask(_ context.Context, state TaskState, event string) error { m.states=append(m.states,state); m.events=append(m.events,event); return nil }
+func (m *memoryTaskRepository) GetTask(context.Context,string)(TaskState,error){ return TaskState{},ErrTaskNotFound }
+func (m *memoryTaskRepository) ListTasks(context.Context,int,int)([]TaskState,int,error){ return nil,0,nil }
+
+func TestValidateTaskRequest(t *testing.T) {
+	tests := []struct { name string; req TaskRequest; wantErr bool }{
+		{name:"diagnostic accepted",req:TaskRequest{Type:"diagnostic",Description:"Check cluster health"}},
+		{name:"recommendation accepted",req:TaskRequest{Type:"recommendation",Description:"Suggest capacity changes"}},
+		{name:"change accepted but not executed",req:TaskRequest{Type:"change",Description:"Scale deployment"}},
+		{name:"missing description",req:TaskRequest{Type:"diagnostic"},wantErr:true},
+		{name:"unsupported type",req:TaskRequest{Type:"shell",Description:"run arbitrary shell"},wantErr:true},
+		{name:"secret parameter rejected",req:TaskRequest{Type:"diagnostic",Description:"inspect",Parameters:map[string]any{"api_token":"do-not-accept"}},wantErr:true},
+		{name:"nested secret rejected",req:TaskRequest{Type:"diagnostic",Description:"inspect",Parameters:map[string]any{"nested":map[string]any{"client_secret":"do-not-accept"}}},wantErr:true},
+		{name:"oversized parameters rejected",req:TaskRequest{Type:"diagnostic",Description:"inspect",Parameters:map[string]any{"payload":string(make([]byte,65*1024))}},wantErr:true},
+	}
+	for _,tt:=range tests { t.Run(tt.name,func(t *testing.T){ err:=ValidateTaskRequest(tt.req); if (err!=nil)!=tt.wantErr { t.Fatalf("ValidateTaskRequest() error=%v wantErr=%v",err,tt.wantErr) } }) }
+}
+
+func TestTaskWorkflowPersistsSafeBlockedResult(t *testing.T) {
+	var suite testsuite.WorkflowTestSuite
+	env:=suite.NewTestWorkflowEnvironment()
+	repo:=&memoryTaskRepository{}
+	env.RegisterActivity(&TaskActivities{Repository:repo})
+	input:=TaskInput{ID:"task-e2e-1",Type:"diagnostic",Description:"Inspect cluster health",CreatedAt:time.Now().UTC()}
+	env.ExecuteWorkflow(TaskWorkflow,input)
+	if !env.IsWorkflowCompleted() { t.Fatal("workflow did not complete") }
+	if err:=env.GetWorkflowError(); err!=nil { t.Fatalf("workflow error: %v",err) }
+	var result TaskState
+	if err:=env.GetWorkflowResult(&result); err!=nil { t.Fatalf("workflow result: %v",err) }
+	if result.Status!=TaskStatusBlocked { t.Fatalf("status=%q, want %q",result.Status,TaskStatusBlocked) }
+	if len(repo.states)!=2 || repo.states[0].Status!=TaskStatusRunning || repo.states[1].Status!=TaskStatusBlocked { t.Fatalf("unexpected persisted lifecycle: %#v",repo.states) }
+	if len(repo.events)!=2 || repo.events[0]!="task.running" || repo.events[1]!="task.blocked" { t.Fatalf("unexpected event history: %#v",repo.events) }
+}
+
+func TestTaskAPIRejectsMalformedPaginationAndSetsSecurityHeaders(t *testing.T) {
+	repo := &memoryTaskRepository{}
+	handler := NewHTTPHandler(nil, "queue", nil, repo)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/tasks?limit=abc", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest { t.Fatalf("status=%d, want 400", rec.Code) }
+	if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" { t.Fatalf("X-Content-Type-Options=%q", got) }
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" { t.Fatalf("Cache-Control=%q", got) }
+}
+
+func TestTaskAPIRejectsTrailingJSON(t *testing.T) {
+	repo := &memoryTaskRepository{}
+	handler := NewHTTPHandler(nil, "queue", nil, repo)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/tasks", strings.NewReader(`{"type":"diagnostic","description":"inspect"} {"type":"change"}`))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest { t.Fatalf("status=%d, want 400", rec.Code) }
+}

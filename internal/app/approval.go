@@ -21,11 +21,13 @@ const (
 	ApprovalApproved = "approved"
 	ApprovalRejected = "rejected"
 	ApprovalExpired  = "expired"
+	ApprovalRevoked   = "revoked"
 )
 
 var ErrApprovalNotFound = errors.New("approval not found")
 var ErrApprovalConflict = errors.New("approval is no longer pending")
 var ErrApprovalPlanChanged = errors.New("task plan changed after approval request")
+var ErrApprovalNotRevocable = errors.New("approval is not in a revocable state")
 
 type Approval struct {
 	ID string `json:"id"`
@@ -42,6 +44,9 @@ type Approval struct {
 	RequestedAt time.Time `json:"requested_at"`
 	ExpiresAt time.Time `json:"expires_at"`
 	DecidedAt *time.Time `json:"decided_at,omitempty"`
+	RevokedBy string `json:"revoked_by_subject,omitempty"`
+	RevocationReason string `json:"revocation_reason,omitempty"`
+	RevokedAt *time.Time `json:"revoked_at,omitempty"`
 }
 
 type ApprovalRepository interface {
@@ -49,6 +54,7 @@ type ApprovalRepository interface {
 	GetApproval(context.Context, string, string) (Approval, error)
 	DecideApproval(context.Context, string, string, string, string, string, string, time.Time) (Approval, error)
 	ListApprovals(context.Context, string, string, int, int) ([]Approval, int, error)
+	RevokeApproval(context.Context, string, string, string, string, time.Time) error
 }
 
 // ChangeRisk is conservative: all infrastructure changes are high risk until
@@ -122,6 +128,24 @@ func (h *HTTPHandler) decideApproval(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err,ErrApprovalPlanChanged) { writeError(w,http.StatusConflict,"approval_plan_changed","task plan changed after this approval was requested");return }
 	if errors.Is(err,ErrApprovalNotFound) { writeError(w,http.StatusNotFound,"approval_not_found","approval was not found"); return }
 	if err!=nil { writeError(w,http.StatusServiceUnavailable,"approval_update_failed","could not record approval decision"); return }
+	writeJSON(w,http.StatusOK,map[string]any{"approval":updated,"execution_status":"not_executed"})
+}
+
+func (h *HTTPHandler) revokeApproval(w http.ResponseWriter,r *http.Request) {
+	principal,ok:=requireAction(w,r,authz.ActionApprovalRevoke);if !ok{return}
+	repo,ok:=h.repository.(ApprovalRepository);if !ok{writeError(w,http.StatusServiceUnavailable,"approval_unavailable","approval persistence is unavailable");return}
+	var body struct { Reason string `json:"reason"` }
+	if err:=decodeApprovalJSON(w,r,&body);err!=nil{writeError(w,http.StatusBadRequest,"invalid_json","provide one valid JSON object");return}
+	body.Reason=strings.TrimSpace(body.Reason)
+	if body.Reason==""||len(body.Reason)>2000{writeError(w,http.StatusUnprocessableEntity,"invalid_revocation_reason","revocation reason is required and must be at most 2000 characters");return}
+	id:=r.PathValue("id")
+	approval,err:=repo.GetApproval(r.Context(),principal.TenantID,id)
+	if errors.Is(err,ErrApprovalNotFound){writeError(w,http.StatusNotFound,"approval_not_found","approval was not found");return}
+	if err!=nil{writeError(w,http.StatusServiceUnavailable,"approval_unavailable","could not load approval");return}
+	if approval.Status!=ApprovalApproved{writeError(w,http.StatusConflict,"approval_not_revocable","only active approved changes can be revoked");return}
+	if err:=repo.RevokeApproval(r.Context(),principal.TenantID,id,principal.Subject,body.Reason,time.Now().UTC());errors.Is(err,ErrApprovalNotRevocable){writeError(w,http.StatusConflict,"approval_not_revocable","approval is expired, revoked or not approved");return}else if err!=nil{writeError(w,http.StatusServiceUnavailable,"approval_revoke_failed","could not record approval revocation");return}
+	updated,err:=repo.GetApproval(r.Context(),principal.TenantID,id)
+	if err!=nil{writeError(w,http.StatusServiceUnavailable,"approval_revoke_failed","revocation was recorded but status could not be reloaded");return}
 	writeJSON(w,http.StatusOK,map[string]any{"approval":updated,"execution_status":"not_executed"})
 }
 

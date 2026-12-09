@@ -26,8 +26,12 @@ Implemented on `feat/m1-durable-task-foundation`:
 - Required `tenant_id` claim extraction and subject/roles propagation into a request principal.
 - Explicit `AUTH_MODE=development` local identity for Compose only; unknown or unset modes fail closed. Production mode requires OIDC issuer and audience configuration.
 
+Implemented in the current tenant-isolation slice:
+- Tenant ID and creator subject are persisted with each task; task events carry tenant ID.
+- Task create/list/get/cancel and worker activity updates require and apply tenant scope; cross-tenant reads and writes return not-found.
+- Existing pre-tenant records are explicitly backfilled into the isolated `legacy-unscoped` tenant rather than exposed to authenticated tenants.
+
 Not yet implemented:
-- Tenant-scoped task, event, workflow and API persistence/query filters. OIDC tenant claim is extracted but is NOT yet an authorization boundary.
 - RBAC/ABAC enforcement and role-to-action policy.
 - Authentication-bound audit identity, tamper-evident integrity and retention controls.
 - Human approval lifecycle and policy engine.
@@ -38,14 +42,14 @@ Not yet implemented:
 
 ## Verification
 - Previous baseline commit `6a79e612`: Go CI, Web CI and Compose E2E passed.
-- OIDC implementation is under active CI verification; do not treat its current build/test runs as passed until their workflow conclusions are green.
+- OIDC and tenant-isolation implementation are under active CI verification; do not treat the latest run as passed until workflow conclusions are green.
 - Compose development mode is explicitly set in docker-compose.yml; it is not suitable for production exposure.
 
 ## Truth labels
 - REAL: API, Temporal integration, PostgreSQL persistence, task UI and OIDC verification middleware code.
 - DEVELOPMENT ONLY: fixed local developer principal when AUTH_MODE=development.
 - DISCONNECTED: no cloud/Kubernetes connector credentials or endpoints are configured.
-- TODO: tenant enforcement, authorization, approval, production audit and real infrastructure adapters.
+- TODO: RBAC/ABAC authorization, approval, production audit and real infrastructure adapters.
 - SIMULATED: no live infrastructure metrics or cloud state are presented as real.
 
 ## Next actions

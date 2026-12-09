@@ -147,6 +147,7 @@ func (h *HTTPHandler) getKubernetesDiagnostics(w http.ResponseWriter,r *http.Req
 }
 
 func writeKubernetesConnectorError(w http.ResponseWriter,err error,fallback string){
+	if errors.Is(err,k8s.ErrInvalidNamespace){writeError(w,http.StatusBadRequest,"invalid_namespace","namespace must be a valid Kubernetes DNS label");return}
 	if errors.Is(err,k8s.ErrCredentialUnavailable){writeError(w,http.StatusServiceUnavailable,"kubernetes_disconnected","tenant Kubernetes credential bundle is not mounted");return}
 	writeError(w,http.StatusServiceUnavailable,"kubernetes_unavailable",fallback)
 }

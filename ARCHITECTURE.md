@@ -43,6 +43,10 @@ Temporal is the durable workflow authority for this initial slice. The task cent
 - Agent connectivity: MCP Gateway and A2A Federation.
 - Memory and evolution: four-tier memory, compression, signed Skill Registry, evaluation and controlled promotion.
 
+## Audit ledger
+
+Authenticated API requests first append a tenant-scoped audit intent before the handler is allowed to proceed. The outcome is appended after the response. Events are serialized per tenant and SHA-256 chained to the prior event; PostgreSQL rejects UPDATE/DELETE. This is tamper-evident application audit, not a substitute for external WORM storage, key separation, retention controls or independent chain verification.
+
 ## Security invariants
 
 1. No arbitrary shell or Kubernetes write endpoint is exposed.

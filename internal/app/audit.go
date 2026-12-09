@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -38,7 +39,7 @@ func auditRequests(next http.Handler, repository AuditRepository) http.Handler {
 		if !ok || principal.TenantID=="" || principal.Subject=="" || r.URL.Path!="/healthz" && !strings.HasPrefix(r.URL.Path,"/api/v1/") {
 			next.ServeHTTP(w,r); return
 		}
-		event:=AuditEvent{TenantID:principal.TenantID,ActorSubject:principal.Subject,Action:r.Method,Outcome:"attempt",ResourcePath:r.URL.Path,CreatedAt:time.Now().UTC()}
+		event:=AuditEvent{TenantID:principal.TenantID,ActorSubject:principal.Subject,Action:fmt.Sprintf("%s %s",r.Method,r.URL.Path),Outcome:"attempt",ResourcePath:r.URL.Path,CreatedAt:time.Now().UTC()}
 		if err:=repository.AppendAudit(r.Context(),event);err!=nil {
 			writeError(w,http.StatusServiceUnavailable,"audit_unavailable","request was not processed because the audit ledger is unavailable");return
 		}
@@ -50,6 +51,8 @@ func auditRequests(next http.Handler, repository AuditRepository) http.Handler {
 		event.Outcome=outcome;event.HTTPStatus=status;event.CreatedAt=time.Now().UTC()
 		// The durable attempt event is already recorded; a failed outcome append
 		// cannot erase evidence that the operation was attempted.
-		_ = repository.AppendAudit(context.Background(),event)
+		outcomeCtx,cancel:=context.WithTimeout(context.Background(),2*time.Second)
+		defer cancel()
+		_ = repository.AppendAudit(outcomeCtx,event)
 	})
 }

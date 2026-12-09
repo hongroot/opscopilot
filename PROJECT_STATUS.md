@@ -53,12 +53,13 @@ Not yet implemented:
 - REAL: API, Temporal integration, PostgreSQL persistence, task UI and OIDC verification middleware code.
 - DEVELOPMENT ONLY: fixed local developer principal when AUTH_MODE=development.
 - DISCONNECTED: no cloud/Kubernetes connector credentials or endpoints are configured.
-- TODO: fine-grained ABAC, approval, audit retention/export and real infrastructure adapters.
+- TODO: fine-grained ABAC, general L0–L3 policy engine, audit retention/export, external WORM archival, Temporal server recovery and real infrastructure adapters.
+- REAL: tenant-scoped change approval request/decision APIs with independent approver role, expiry and immutable decision records; approval does not execute changes.
 - SIMULATED: no live infrastructure metrics or cloud state are presented as real.
 
 ## Next actions
-1. Add RBAC/ABAC role-to-action policy and tenant-aware authorization tests.
-2. Add authentication-bound append-only audit attribution, integrity protection and retention.
-3. Add approval/policy lifecycle before any production write execution.
+1. Complete fine-grained project/environment/cluster/resource ABAC and general L0–L3 policy evaluation.
+2. Add audit retention/export, external WORM archival and independent hash-chain verification.
+3. Bind approval to a canonical plan/resource digest and revalidate policy immediately before execution; keep writes blocked until then.
 4. Verify Temporal server process restart/recovery and production persistence.
-5. Add a real read-only cloud/Kubernetes connector with end-to-end diagnostic verification.
+5. Add a real read-only Kubernetes connector with end-to-end diagnostic verification.

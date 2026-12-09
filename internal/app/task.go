@@ -38,8 +38,8 @@ type TaskRequest struct {
 }
 
 type TaskInput struct {
-	TenantID string `json:"-"`
-	CreatedBySubject string `json:"-"`
+	TenantID string `json:"tenant_id"`
+	CreatedBySubject string `json:"created_by_subject"`
 	ID          string         `json:"id"`
 	Type        string         `json:"type"`
 	Description string         `json:"description"`
@@ -48,7 +48,7 @@ type TaskInput struct {
 }
 
 type TaskState struct {
-	TenantID string `json:"-"`
+	TenantID string `json:"tenant_id,omitempty"`
 	ID          string    `json:"id"`
 	Type        string    `json:"type"`
 	Status      string    `json:"status"`
@@ -229,7 +229,7 @@ func (h *HTTPHandler) createTask(w http.ResponseWriter, r *http.Request) {
 		h.logger.Printf("start task failed: task_id=%s error=%v", id, err)
 		writeError(w, http.StatusServiceUnavailable, "workflow_unavailable", "task was recorded but the durable workflow could not start"); return
 	}
-	writeJSON(w, http.StatusAccepted, map[string]any{"task":input, "workflow_id":"opscopilot-task-"+id, "status":TaskStatusQueued})
+	writeJSON(w, http.StatusAccepted, map[string]any{"task":map[string]any{"id":input.ID,"type":input.Type,"description":input.Description,"parameters":input.Parameters,"created_at":input.CreatedAt}, "workflow_id":"opscopilot-task-"+id, "status":TaskStatusQueued})
 }
 
 func (h *HTTPHandler) listTasks(w http.ResponseWriter, r *http.Request) {

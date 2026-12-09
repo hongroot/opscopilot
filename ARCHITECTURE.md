@@ -49,9 +49,11 @@ ABAC rules are tenant-scoped and may constrain subject roles, project, environme
 
 ## Approval boundary
 
-Change tasks may create a tenant-scoped approval request. The requester cannot approve their own request; only `ops_approver` or `ops_admin` may decide it, and an approval expires after 30 minutes. Approval records are immutable after decision and cannot be deleted. The API explicitly returns `execution_status: not_executed`; approval is not execution authorization by itself. The current approval binds to the immutable task-intent digest. Before any future execution, the connector must produce a canonical resolved plan/resource digest, bind approval to that digest and revalidate policy immediately before execution.
+Change tasks may create a tenant-scoped approval request. The requester cannot approve their own request; only `ops_approver` or `ops_admin` may decide it, and an approval expires after 30 minutes. Approval records are immutable after decision and cannot be deleted. The API explicitly returns `execution_status: not_executed`; approval is not execution authorization by itself. The current approval binds to the immutable task-intent digest. Admin revocation is recorded in a separate append-only ledger and does not mutate the original approval decision. Before any future execution, the connector must produce a canonical resolved plan/resource digest, bind approval to that digest and revalidate policy immediately before execution.
 
 ## Audit ledger
+
+Audit events are tenant-scoped and hash chained. New events persist the exact canonical payload used to calculate the SHA-256 hash, allowing the verifier to recompute hashes despite database timestamp precision. The admin-only export API uses an `after_id` cursor; the verifier streams a tenant chain and reports linkage separately from full hash validity. Historical rows created before canonical payload retention are explicitly marked unverifiable while their previous-hash linkage is still checked. External WORM storage, retention policy, key separation and an independently held trust anchor remain required for production tamper resistance.
 
 Authenticated API requests first append a tenant-scoped audit intent before the handler is allowed to proceed. The outcome is appended after the response. Events are serialized per tenant and SHA-256 chained to the prior event; PostgreSQL rejects UPDATE/DELETE. This is tamper-evident application audit, not a substitute for external WORM storage, key separation, retention controls or independent chain verification.
 

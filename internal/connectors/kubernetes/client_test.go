@@ -38,12 +38,12 @@ func TestReadOnlyConnectorSummaryAndPodListing(t *testing.T) {
 	summary,err:=connector.Summary(context.Background(),ref)
 	if err!=nil{t.Fatal(err)}
 	if summary.ServerVersion!="v1.31.4"||summary.NodeCount!=1||summary.ReadyNodeCount!=1||summary.NamespaceCount!=2||summary.PodCount!=1||summary.PodPhases["Running"]!=1{t.Fatalf("unexpected summary: %#v",summary)}
-	nodes,err:=connector.ListNodes(context.Background(),ref,1000)
+	nodes,truncatedNodes,err:=connector.ListNodes(context.Background(),ref,1000)
 	if err!=nil{t.Fatal(err)}
-	if len(nodes)!=1||!nodes[0].Ready||nodes[0].KubeletVersion!="v1.31.4"{t.Fatalf("unexpected nodes: %#v",nodes)}
-	pods,err:=connector.ListPods(context.Background(),ref,"production",20)
+	if truncatedNodes||len(nodes)!=1||!nodes[0].Ready||nodes[0].KubeletVersion!="v1.31.4"{t.Fatalf("unexpected nodes: %#v",nodes)}
+	pods,truncatedPods,err:=connector.ListPods(context.Background(),ref,"production",20)
 	if err!=nil{t.Fatal(err)}
-	if len(pods)!=1||pods[0].ContainerRestarts!=2||pods[0].NodeName!="node-a"{t.Fatalf("unexpected pods: %#v",pods)}
+	if truncatedPods||len(pods)!=1||pods[0].ContainerRestarts!=2||pods[0].NodeName!="node-a"{t.Fatalf("unexpected pods: %#v",pods)}
 }
 
 func TestCredentialReferenceCannotEscapeTenantSecretDirectory(t *testing.T) {

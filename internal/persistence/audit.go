@@ -35,7 +35,7 @@ func (p *Postgres) VerifyAuditChain(ctx context.Context,tenantID string)(app.Aud
 		if verifyErr!=nil{
 			if errors.Is(verifyErr,app.ErrAuditCanonicalPayloadUnavailable){
 				result.LegacyUnverifiableCount++
-				if result.FirstInvalidID==0{result.FirstInvalidID=event.ID}
+				if result.FirstUnverifiableID==0{result.FirstUnverifiableID=event.ID}
 			}else{
 				result.Valid=false;result.ChainLinked=false;result.FirstInvalidID=event.ID;result.Reason=verifyErr.Error();result.FinalHash=previous
 				return result,nil

@@ -8,6 +8,10 @@ type Cluster = { cluster_id:string; display_name:string; credential_ref:string; 
 type Summary = { cluster_id:string; server_version:string; node_count:number; ready_node_count:number; namespace_count:number; pod_count:number; pod_phases:Record<string,number>; truncated:boolean };
 type Node = { name:string; ready:boolean; kubelet_version:string };
 type Pod = { name:string; namespace:string; phase:string; node_name:string; container_restarts:number };
+type K8sEvent = { name:string; namespace:string; type:string; reason:string; message:string; involved_kind:string; involved_name:string; count:number };
+type Workload = { kind:string; name:string; namespace:string; desired_replicas:number; ready_replicas:number; available_replicas:number; updated_replicas:number };
+type Claim = { name:string; namespace:string; phase:string; storage_class:string; capacity:string; volume_name:string; access_modes:string[] };
+type Finding = { severity:string; code:string; resource_kind:string; namespace:string; resource_name:string; summary:string; evidence:string };
 type APIError = Error & { code?:string };
 
 async function readAPI<T>(path:string):Promise<T>{
@@ -29,6 +33,14 @@ export default function KubernetesPage(){
   const [pods,setPods]=useState<Pod[]>([]);
   const [truncatedNodes,setTruncatedNodes]=useState(false);
   const [truncatedPods,setTruncatedPods]=useState(false);
+  const [events,setEvents]=useState<K8sEvent[]>([]);
+  const [workloads,setWorkloads]=useState<Workload[]>([]);
+  const [claims,setClaims]=useState<Claim[]>([]);
+  const [findings,setFindings]=useState<Finding[]>([]);
+  const [truncatedEvents,setTruncatedEvents]=useState(false);
+  const [truncatedWorkloads,setTruncatedWorkloads]=useState(false);
+  const [truncatedClaims,setTruncatedClaims]=useState(false);
+  const [diagnosticTruncated,setDiagnosticTruncated]=useState(false);
   const [connection,setConnection]=useState<"unknown"|"checking"|"connected"|"disconnected"|"error">("unknown");
   const [loadingClusters,setLoadingClusters]=useState(false);
   const [loadingDetails,setLoadingDetails]=useState(false);
@@ -55,24 +67,28 @@ export default function KubernetesPage(){
 
   const loadDetails=useCallback(async(id:string)=>{
     const requestId=++detailRequest.current;
-    if(!id){setSummary(null);setNodes([]);setPods([]);setConnection("unknown");setLoadingDetails(false);return;}
+    if(!id){setSummary(null);setNodes([]);setPods([]);setEvents([]);setWorkloads([]);setClaims([]);setFindings([]);setConnection("unknown");setLoadingDetails(false);return;}
     setLoadingDetails(true);setConnection("checking");setDetailError("");
-    setSummary(null);setNodes([]);setPods([]);setTruncatedNodes(false);setTruncatedPods(false);
+    setSummary(null);setNodes([]);setPods([]);setEvents([]);setWorkloads([]);setClaims([]);setFindings([]);setTruncatedNodes(false);setTruncatedPods(false);setTruncatedEvents(false);setTruncatedWorkloads(false);setTruncatedClaims(false);setDiagnosticTruncated(false);
     const base="/api/v1/kubernetes/clusters/"+encodeURIComponent(id);
     try{
-      const [s,n,p]=await Promise.all([
+      const [s,n,p,e,w,st,d]=await Promise.all([
         readAPI<{summary:Summary}>(base+"/summary"),
         readAPI<{nodes:Node[];truncated:boolean}>(base+"/nodes?limit=100"),
-        readAPI<{pods:Pod[];truncated:boolean}>(base+"/pods?limit=100")
+        readAPI<{pods:Pod[];truncated:boolean}>(base+"/pods?limit=100"),
+        readAPI<{events:K8sEvent[];truncated:boolean}>(base+"/events?limit=100"),
+        readAPI<{workloads:Workload[];truncated:boolean}>(base+"/workloads?limit=100"),
+        readAPI<{claims:Claim[];truncated:boolean}>(base+"/storage?limit=100"),
+        readAPI<{report:{findings:Finding[];truncated:boolean}}>(base+"/diagnostics?limit=100")
       ]);
       if(requestId!==detailRequest.current)return;
-      setSummary(s.summary);setNodes(n.nodes||[]);setPods(p.pods||[]);
-      setTruncatedNodes(!!n.truncated);setTruncatedPods(!!p.truncated);
+      setSummary(s.summary);setNodes(n.nodes||[]);setPods(p.pods||[]);setEvents(e.events||[]);setWorkloads(w.workloads||[]);setClaims(st.claims||[]);setFindings(d.report.findings||[]);
+      setTruncatedNodes(!!n.truncated);setTruncatedPods(!!p.truncated);setTruncatedEvents(!!e.truncated);setTruncatedWorkloads(!!w.truncated);setTruncatedClaims(!!st.truncated);setDiagnosticTruncated(!!d.report.truncated);
       setConnection("connected");
     }catch(e){
       if(requestId!==detailRequest.current)return;
       const apiError=e as APIError;
-      setSummary(null);setNodes([]);setPods([]);
+      setSummary(null);setNodes([]);setPods([]);setEvents([]);setWorkloads([]);setClaims([]);setFindings([]);
       setConnection(apiError.code==="kubernetes_disconnected"?"disconnected":"error");
       setDetailError(e instanceof Error?e.message:"集群读取失败");
     }finally{if(requestId===detailRequest.current)setLoadingDetails(false);}
@@ -168,6 +184,39 @@ export default function KubernetesPage(){
               <div><span>Pods</span><strong>{summary.pod_count}</strong></div>
             </div>}
             {summary&&<div className="k8s-phase-row"><span>Pod 阶段</span>{Object.entries(summary.pod_phases||{}).map(([phase,count])=><span key={phase} className="k8s-phase">{phase} <b>{count}</b></span>)}{summary.truncated&&<small>汇总结果已截断</small>}</div>}
+          </section>
+
+          <section className="panel">
+            <div className="panel-title"><div><h2><CircleAlert size={15}/> 自动诊断发现</h2><p>基于实时 Kubernetes 对象的确定性规则，不代表 AI RCA 结论</p></div><span className="status-pill neutral">{findings.length} 条</span></div>
+            <div className="k8s-finding-list">
+              {findings.map((finding,index)=><div className="k8s-finding" key={finding.code+"/"+finding.resource_kind+"/"+finding.resource_name+"/"+index}>
+                <span className={"k8s-severity "+finding.severity}>{finding.severity==="critical"?"严重":"警告"}</span>
+                <div><strong>{finding.summary}</strong><p>{finding.resource_kind}{finding.namespace?"/"+finding.namespace:""}/{finding.resource_name} · {finding.code}</p>{finding.evidence&&<small>{finding.evidence}</small>}</div>
+              </div>)}
+              {findings.length===0&&!loadingDetails&&<div className="k8s-table-empty">当前规则未发现异常；这不等于完整 SLO/RCA 验证。</div>}
+              {diagnosticTruncated&&<div className="k8s-truncated">部分资源列表已截断，诊断结果可能不完整。</div>}
+            </div>
+          </section>
+
+          <section className="panel">
+            <div className="panel-title"><div><h2><Activity size={15}/> Warning 事件</h2><p>事件消息经过长度限制和敏感值脱敏</p></div><span className="status-pill neutral">{events.length} 条</span></div>
+            <div className="k8s-table-wrap"><table className="k8s-table"><thead><tr><th>时间</th><th>类型</th><th>原因</th><th>对象</th><th>事件消息</th><th>次数</th></tr></thead><tbody>
+              {events.map(event=><tr key={event.namespace+"/"+event.name}><td>{event.name}</td><td>{event.type}</td><td>{event.reason}</td><td>{event.involved_kind}/{event.involved_name}</td><td className="k8s-event-message">{event.message}</td><td>{event.count}</td></tr>)}
+            </tbody></table>{events.length===0&&!loadingDetails&&<div className="k8s-table-empty">暂无 Warning 事件</div>}{truncatedEvents&&<div className="k8s-truncated">事件列表已截断。</div>}</div>
+          </section>
+
+          <section className="panel">
+            <div className="panel-title"><div><h2><Boxes size={15}/> 工作负载</h2><p>Deployments、StatefulSets、DaemonSets 的副本就绪状态</p></div><span className="status-pill neutral">{workloads.length} 条</span></div>
+            <div className="k8s-table-wrap"><table className="k8s-table"><thead><tr><th>类型</th><th>工作负载</th><th>Namespace</th><th>Ready / Desired</th><th>Available</th><th>Updated</th></tr></thead><tbody>
+              {workloads.map(item=><tr key={item.kind+"/"+item.namespace+"/"+item.name}><td>{item.kind}</td><td>{item.name}</td><td>{item.namespace}</td><td><span className={"k8s-ready "+(item.ready_replicas>=item.desired_replicas?"yes":"no")}>{item.ready_replicas} / {item.desired_replicas}</span></td><td>{item.available_replicas}</td><td>{item.updated_replicas}</td></tr>)}
+            </tbody></table>{workloads.length===0&&!loadingDetails&&<div className="k8s-table-empty">暂无可显示的工作负载</div>}{truncatedWorkloads&&<div className="k8s-truncated">工作负载列表已截断。</div>}</div>
+          </section>
+
+          <section className="panel">
+            <div className="panel-title"><div><h2><Database size={15}/> 持久化存储声明</h2><p>PersistentVolumeClaim 绑定状态与容量</p></div><span className="status-pill neutral">{claims.length} 条</span></div>
+            <div className="k8s-table-wrap"><table className="k8s-table"><thead><tr><th>PVC</th><th>Namespace</th><th>状态</th><th>StorageClass</th><th>容量</th><th>PV</th></tr></thead><tbody>
+              {claims.map(claim=><tr key={claim.namespace+"/"+claim.name}><td>{claim.name}</td><td>{claim.namespace}</td><td><span className={"k8s-ready "+(claim.phase==="Bound"?"yes":"no")}>{claim.phase}</span></td><td>{claim.storage_class||"—"}</td><td>{claim.capacity||"—"}</td><td>{claim.volume_name||"—"}</td></tr>)}
+            </tbody></table>{claims.length===0&&!loadingDetails&&<div className="k8s-table-empty">暂无可显示的 PVC</div>}{truncatedClaims&&<div className="k8s-truncated">PVC 列表已截断。</div>}</div>
           </section>
 
           <section className="panel">

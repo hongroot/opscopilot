@@ -73,6 +73,8 @@ API endpoints:
 - `GET /api/v1/kubernetes/clusters` — list clusters in the authenticated tenant.
 - `GET /api/v1/kubernetes/clusters/{id}/summary` — live server version, node/namespace/pod counts and pod phases.
 - `GET /api/v1/kubernetes/clusters/{id}/nodes` and `/pods` — bounded read-only resource lists with a `truncated` indicator.
+- `GET /api/v1/kubernetes/clusters/{id}/events`, `/workloads` and `/storage` — Warning events, Deployments/StatefulSets/DaemonSets and PVCs.
+- `GET /api/v1/kubernetes/clusters/{id}/diagnostics` — deterministic rule findings for NotReady nodes, failed/pending pods, repeated restarts, Warning events, unready workloads and unbound PVCs.
 - `POST /api/v1/kubernetes/clusters/{id}/disable` — disable a cluster registration (ops_admin only).
 
 No kubeconfig, bearer token or CA bundle is accepted by an API request or stored in PostgreSQL. The database stores only a safe `credential_ref`. The connector loads a mounted JSON secret bundle from:
@@ -102,7 +104,10 @@ metadata:
   name: opscopilot-readonly
 rules:
   - apiGroups: [""]
-    resources: ["nodes", "namespaces", "pods"]
+    resources: ["nodes", "namespaces", "pods", "events", "persistentvolumeclaims"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
     verbs: ["get", "list"]
   - nonResourceURLs: ["/version"]
     verbs: ["get"]
@@ -127,7 +132,7 @@ subjects:
     namespace: opscopilot-system
 ```
 
-If the tenant-scoped bundle is absent or invalid, the API reports DISCONNECTED/unavailable rather than returning sample cluster data. This initial connector covers version, nodes, namespaces and pods only; broader K8s diagnostics and live-cluster acceptance remain in progress.
+If the tenant-scoped bundle is absent or invalid, the API reports DISCONNECTED/unavailable rather than returning sample cluster data. This initial connector covers version, nodes, namespaces, pods, events, common workloads and PVCs. Diagnostic findings are deterministic rules, not an AI RCA claim. Broader resources, live-cluster acceptance, metrics correlation and storage/Volcano/GPU integration remain in progress.
 
 The Go CI pipeline provisions PostgreSQL 16 and runs the persistence lifecycle integration test when `DATABASE_URL` is set. The workflow test suite verifies that Temporal runs the task workflow and that the safe-blocked result is persisted by the registered activity. The Compose stack also builds and runs the web UI and proxies `/api/v1/*` to the Go API.
 

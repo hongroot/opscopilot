@@ -19,6 +19,7 @@ import (
 	"time"
 )
 
+var ErrCredentialUnavailable=errors.New("Kubernetes credential bundle is unavailable")
 var credentialRefPattern=regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}package kubernetes
 
 import (
@@ -95,7 +96,7 @@ func (c *Connector) credentialPath(tenantID,ref string)(string,error){
 	sum:=sha256.Sum256([]byte(tenantID));tenantDir:=hex.EncodeToString(sum[:])
 	root,err:=filepath.Abs(c.credentialsDir);if err!=nil{return "",err}
 	candidate:=filepath.Join(root,tenantDir,ref+".json")
-	resolved,err:=filepath.EvalSymlinks(candidate);if err!=nil{return "",fmt.Errorf("Kubernetes credential reference is unavailable")}
+	resolved,err:=filepath.EvalSymlinks(candidate);if err!=nil{return "",ErrCredentialUnavailable}
 	if !strings.HasPrefix(resolved,root+string(os.PathSeparator)){return "",errors.New("Kubernetes credential reference escapes configured secret directory")}
 	info,err:=os.Stat(resolved);if err!=nil{return "",err}
 	if !info.Mode().IsRegular()||info.Mode().Perm()&0077!=0{return "",errors.New("Kubernetes credential bundle must be a regular file with owner-only permissions")}
@@ -105,7 +106,7 @@ func (c *Connector) credentialPath(tenantID,ref string)(string,error){
 
 func (c *Connector) loadBundle(ref ClusterRef)(CredentialBundle,error){
 	path,err:=c.credentialPath(ref.TenantID,ref.CredentialRef);if err!=nil{return CredentialBundle{},err}
-	raw,err:=os.ReadFile(path);if err!=nil{return CredentialBundle{},errors.New("Kubernetes credential bundle could not be read")}
+	raw,err:=os.ReadFile(path);if err!=nil{return CredentialBundle{},ErrCredentialUnavailable}
 	var bundle CredentialBundle
 	if err:=json.Unmarshal(raw,&bundle);err!=nil{return bundle,errors.New("Kubernetes credential bundle is invalid JSON")}
 	if err:=validateBundle(bundle);err!=nil{return bundle,err}
@@ -128,6 +129,7 @@ func (c *Connector) httpClient(bundle CredentialBundle)(*http.Client,error){
 
 func (c *Connector) getJSON(ctx context.Context,bundle CredentialBundle,path string,out any)error{
 	client,err:=c.httpClient(bundle);if err!=nil{return err}
+	defer client.CloseIdleConnections()
 	req,err:=http.NewRequestWithContext(ctx,http.MethodGet,strings.TrimRight(bundle.APIServer,"/")+path,nil);if err!=nil{return err}
 	req.Header.Set("Authorization","Bearer "+bundle.BearerToken)
 	req.Header.Set("Accept","application/json")

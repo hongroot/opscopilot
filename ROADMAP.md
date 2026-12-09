@@ -8,7 +8,7 @@
 | M4 | Multi-Agent orchestration | TODO |
 | M5 | Agent Trust and Anti-Poisoning | TODO |
 | M6 | Skill Registry, evaluation and controlled evolution | TODO |
-| M7 | Hybrid-cloud Kubernetes integration | TODO |
+| M7 | Hybrid-cloud Kubernetes integration | IN_PROGRESS |
 | M8 | GPU, Storage and Volcano | TODO |
 | M9 | Observability and RCA | TODO |
 | M10 | Project/domain availability | TODO |
@@ -40,6 +40,8 @@
 - [x] Compose E2E restarts the Temporal dev server process with a persistent SQLite file while work is queued and verifies workflow recovery.
 - [ ] Production Temporal cluster persistence/HA, backup and disaster recovery.
 - [ ] Production-grade runtime/deployment hardening.
-- [ ] Real read-only cloud/Kubernetes connector and end-to-end diagnostic verification.
+- [x] Tenant-scoped Kubernetes cluster registry with credential references only; raw tokens and CA bundles are never stored in PostgreSQL.
+- [x] Read-only Kubernetes HTTPS REST adapter for version, nodes, namespaces and pods; TLS CA verification, bounded responses, owner-only tenant secret bundles and GET-only methods.
+- [ ] Provision a real read-only ServiceAccount credential bundle and verify against a live cluster; add full resource diagnostics and cloud connectors.
 
 OIDC identity verification, tenant filtering and baseline RBAC are implemented as separate controls. M1 remains IN_PROGRESS until trusted execution-context policy enforcement, external WORM audit archival/retention, connector-resolved execution-plan binding, Temporal server recovery, production hardening and a real read-only connector are implemented and verified.

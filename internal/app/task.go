@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hongroot/opscopilot/internal/auth"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
@@ -37,6 +38,8 @@ type TaskRequest struct {
 }
 
 type TaskInput struct {
+	TenantID string `json:"-"`
+	CreatedBySubject string `json:"-"`
 	ID          string         `json:"id"`
 	Type        string         `json:"type"`
 	Description string         `json:"description"`
@@ -45,6 +48,7 @@ type TaskInput struct {
 }
 
 type TaskState struct {
+	TenantID string `json:"-"`
 	ID          string    `json:"id"`
 	Type        string    `json:"type"`
 	Status      string    `json:"status"`
@@ -61,9 +65,9 @@ type TaskExecutionResult struct {
 
 type TaskRepository interface {
 	CreateTask(context.Context, TaskInput) error
-	UpdateTask(context.Context, TaskState, string) error
-	GetTask(context.Context, string) (TaskState, error)
-	ListTasks(context.Context, int, int) ([]TaskState, int, error)
+	UpdateTask(context.Context, string, TaskState, string) error
+	GetTask(context.Context, string, string) (TaskState, error)
+	ListTasks(context.Context, string, int, int) ([]TaskState, int, error)
 }
 
 func ValidateTaskRequest(req TaskRequest) error {
@@ -108,7 +112,7 @@ func rejectSecretKeys(value any, path string) error {
 }
 
 func TaskWorkflow(ctx workflow.Context, input TaskInput) (TaskState, error) {
-	state := TaskState{ID: input.ID, Type: input.Type, Status: TaskStatusQueued, Description: input.Description, CreatedAt: input.CreatedAt, UpdatedAt: input.CreatedAt}
+	state := TaskState{TenantID: input.TenantID, ID: input.ID, Type: input.Type, Status: TaskStatusQueued, Description: input.Description, CreatedAt: input.CreatedAt, UpdatedAt: input.CreatedAt}
 	if err := workflow.SetQueryHandler(ctx, TaskStateQueryName, func() (TaskState, error) { return state, nil }); err != nil {
 		return TaskState{}, err
 	}
@@ -144,22 +148,22 @@ type TaskActivities struct { Repository TaskRepository }
 func (a *TaskActivities) ProcessTask(ctx context.Context, input TaskInput) (TaskExecutionResult, error) {
 	now := time.Now().UTC()
 	state := TaskState{ID: input.ID, Type: input.Type, Status: TaskStatusRunning, Description: input.Description, CreatedAt: input.CreatedAt, UpdatedAt: now}
-	if err := a.Repository.UpdateTask(ctx, state, "task.running"); err != nil { return TaskExecutionResult{}, err }
+	if err := a.Repository.UpdateTask(ctx, input.TenantID, state, "task.running"); err != nil { return TaskExecutionResult{}, err }
 	result := TaskExecutionResult{
 		Status: TaskStatusBlocked,
 		Message: "Task was durably accepted, but no infrastructure connector or approved executor is configured. No infrastructure change was performed.",
 	}
 	state.Status, state.Message, state.UpdatedAt = result.Status, result.Message, time.Now().UTC()
-	if err := a.Repository.UpdateTask(ctx, state, "task.blocked"); err != nil { return TaskExecutionResult{}, err }
+	if err := a.Repository.UpdateTask(ctx, input.TenantID, state, "task.blocked"); err != nil { return TaskExecutionResult{}, err }
 	return result, nil
 }
 
 func (a *TaskActivities) MarkFailed(ctx context.Context, state TaskState) error {
-	return a.Repository.UpdateTask(ctx, state, "task.failed")
+	return a.Repository.UpdateTask(ctx, state.TenantID, state, "task.failed")
 }
 
 func (a *TaskActivities) MarkCancelled(ctx context.Context, state TaskState) error {
-	return a.Repository.UpdateTask(ctx, state, "task.cancelled")
+	return a.Repository.UpdateTask(ctx, state.TenantID, state, "task.cancelled")
 }
 
 type HTTPHandler struct {
@@ -185,7 +189,9 @@ func (h *HTTPHandler) routes() {
 }
 
 func (h *HTTPHandler) health(w http.ResponseWriter, r *http.Request) {
-	if _, _, err := h.repository.ListTasks(r.Context(), 1, 0); err != nil {
+	principal, ok := auth.FromContext(r.Context())
+	if !ok { writeError(w, http.StatusUnauthorized, "unauthorized", "authenticated tenant identity is required"); return }
+	if _, _, err := h.repository.ListTasks(r.Context(), principal.TenantID, 1, 0); err != nil {
 		writeError(w, http.StatusServiceUnavailable, "database_unavailable", "task persistence is unavailable")
 		return
 	}
@@ -207,8 +213,10 @@ func (h *HTTPHandler) createTask(w http.ResponseWriter, r *http.Request) {
 	if err := ValidateTaskRequest(req); err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "invalid_task", err.Error()); return
 	}
+	principal, ok := auth.FromContext(r.Context())
+	if !ok || strings.TrimSpace(principal.TenantID) == "" || strings.TrimSpace(principal.Subject) == "" { writeError(w, http.StatusUnauthorized, "unauthorized", "authenticated tenant identity is required"); return }
 	id := newTaskID()
-	input := TaskInput{ID:id, Type:strings.TrimSpace(req.Type), Description:strings.TrimSpace(req.Description), Parameters:req.Parameters, CreatedAt:time.Now().UTC()}
+	input := TaskInput{TenantID:principal.TenantID, CreatedBySubject:principal.Subject, ID:id, Type:strings.TrimSpace(req.Type), Description:strings.TrimSpace(req.Description), Parameters:req.Parameters, CreatedAt:time.Now().UTC()}
 	if err := h.repository.CreateTask(r.Context(), input); err != nil {
 		h.logger.Printf("persist task failed: task_id=%s error=%v", id, err)
 		writeError(w, http.StatusServiceUnavailable, "task_persistence_failed", "could not persist task"); return
@@ -216,7 +224,8 @@ func (h *HTTPHandler) createTask(w http.ResponseWriter, r *http.Request) {
 	_, err := h.temporal.ExecuteWorkflow(r.Context(), client.StartWorkflowOptions{ID:"opscopilot-task-"+id, TaskQueue:h.taskQueue}, TaskWorkflow, input)
 	if err != nil {
 		state := TaskState{ID:id, Type:input.Type, Status:TaskStatusFailed, Description:input.Description, Message:"Temporal workflow could not be started", CreatedAt:input.CreatedAt, UpdatedAt:time.Now().UTC()}
-		_ = h.repository.UpdateTask(context.Background(), state, "task.start_failed")
+		state.TenantID = input.TenantID
+		_ = h.repository.UpdateTask(context.Background(), input.TenantID, state, "task.start_failed")
 		h.logger.Printf("start task failed: task_id=%s error=%v", id, err)
 		writeError(w, http.StatusServiceUnavailable, "workflow_unavailable", "task was recorded but the durable workflow could not start"); return
 	}
@@ -238,7 +247,9 @@ func (h *HTTPHandler) listTasks(w http.ResponseWriter, r *http.Request) {
 	if limit < 1 || limit > 100 || offset < 0 {
 		writeError(w, http.StatusBadRequest, "invalid_pagination", "limit must be 1..100 and offset must be non-negative"); return
 	}
-	tasks, total, err := h.repository.ListTasks(r.Context(), limit, offset)
+	principal, ok := auth.FromContext(r.Context())
+	if !ok { writeError(w, http.StatusUnauthorized, "unauthorized", "authenticated tenant identity is required"); return }
+	tasks, total, err := h.repository.ListTasks(r.Context(), principal.TenantID, limit, offset)
 	if err != nil { writeError(w, http.StatusServiceUnavailable, "task_list_unavailable", "could not load tasks"); return }
 	writeJSON(w, http.StatusOK, map[string]any{"tasks":tasks, "total":total, "limit":limit, "offset":offset})
 }
@@ -246,7 +257,9 @@ func (h *HTTPHandler) listTasks(w http.ResponseWriter, r *http.Request) {
 func (h *HTTPHandler) getTask(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" { writeError(w, http.StatusBadRequest, "invalid_task_id", "task id is required"); return }
-	state, err := h.repository.GetTask(r.Context(), id)
+	principal, ok := auth.FromContext(r.Context())
+	if !ok { writeError(w, http.StatusUnauthorized, "unauthorized", "authenticated tenant identity is required"); return }
+	state, err := h.repository.GetTask(r.Context(), principal.TenantID, id)
 	if errors.Is(err, ErrTaskNotFound) { writeError(w, http.StatusNotFound, "task_not_found", "task was not found"); return }
 	if err != nil { writeError(w, http.StatusServiceUnavailable, "task_state_unavailable", "could not load task state"); return }
 	writeJSON(w, http.StatusOK, map[string]any{"task":state})
@@ -262,7 +275,7 @@ func (h *HTTPHandler) cancelTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "cancel_failed", "task could not be cancelled; it may already be closed"); return
 	}
 	state.Status, state.UpdatedAt = TaskStatusCancelRequested, time.Now().UTC()
-	if err := h.repository.UpdateTask(r.Context(), state, "task.cancellation_requested"); err != nil {
+	if err := h.repository.UpdateTask(r.Context(), principal.TenantID, state, "task.cancellation_requested"); err != nil {
 		h.logger.Printf("record cancellation request failed: task_id=%s error=%v", id, err)
 	}
 	writeJSON(w, http.StatusAccepted, map[string]string{"task_id":id, "status":TaskStatusCancelRequested})

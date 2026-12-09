@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/hongroot/opscopilot/internal/app"
+	"github.com/hongroot/opscopilot/internal/auth"
 	"github.com/hongroot/opscopilot/internal/persistence"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
@@ -45,7 +46,9 @@ func main() {
 		return
 	}
 
-	handler := app.NewHTTPHandler(tc, taskQueue, logger, repository)
+	authMiddleware, err := auth.NewMiddleware(ctx, os.Getenv("AUTH_MODE"), os.Getenv("OIDC_ISSUER"), os.Getenv("OIDC_AUDIENCE"))
+	if err != nil { logger.Fatalf("initialize authentication: %v", err) }
+	handler := authMiddleware(app.NewHTTPHandler(tc, taskQueue, logger, repository))
 	server := &http.Server{Addr:env("HTTP_ADDR",":8080"), Handler:handler, ReadHeaderTimeout:5*time.Second}
 	go func() {
 		logger.Printf("HTTP API listening on %s", server.Addr)

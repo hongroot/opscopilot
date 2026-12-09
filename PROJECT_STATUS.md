@@ -30,9 +30,11 @@ Implemented in the current tenant-isolation slice:
 - Tenant ID and creator subject are persisted with each task; task events carry tenant ID.
 - Task create/list/get/cancel and worker activity updates require and apply tenant scope; cross-tenant reads and writes return not-found.
 - Existing pre-tenant records are explicitly backfilled into the isolated `legacy-unscoped` tenant rather than exposed to authenticated tenants.
+- RBAC role-to-action authorization is enforced for health, task create, task read/list and task cancellation; unknown/missing roles are denied.
+- Tenant attribute checks are enforced at the authorization boundary and tenant-scoped repository predicates remain mandatory; fine-grained project/environment/resource ABAC policies are not yet implemented.
 
 Not yet implemented:
-- RBAC/ABAC enforcement and role-to-action policy.
+- Fine-grained ABAC policies for project, environment, cluster and resource attributes.
 - Authentication-bound audit identity, tamper-evident integrity and retention controls.
 - Human approval lifecycle and policy engine.
 - Real cloud/Kubernetes connectors and isolated execution adapters.
@@ -49,7 +51,7 @@ Not yet implemented:
 - REAL: API, Temporal integration, PostgreSQL persistence, task UI and OIDC verification middleware code.
 - DEVELOPMENT ONLY: fixed local developer principal when AUTH_MODE=development.
 - DISCONNECTED: no cloud/Kubernetes connector credentials or endpoints are configured.
-- TODO: RBAC/ABAC authorization, approval, production audit and real infrastructure adapters.
+- TODO: fine-grained ABAC, approval, production audit and real infrastructure adapters.
 - SIMULATED: no live infrastructure metrics or cloud state are presented as real.
 
 ## Next actions

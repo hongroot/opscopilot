@@ -33,6 +33,19 @@ jobs:
             -d '{"type":"diagnostic","description":"CI end-to-end task lifecycle check"}')
           task_id=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["task"]["id"])' <<< "$response")
           test -n "$task_id"
+          # The workflow has been accepted by Temporal but has no worker polling it.
+          # Restart the Temporal server process with the same SQLite-backed volume.
+          docker compose stop temporal
+          docker compose start temporal
+          temporal_ready="false"
+          for attempt in $(seq 1 60); do
+            if docker compose exec -T temporal temporal operator cluster health >/dev/null 2>&1; then
+              temporal_ready="true"
+              break
+            fi
+            sleep 2
+          done
+          test "$temporal_ready" = "true"
           docker compose start worker
           status=""
           for attempt in $(seq 1 30); do
@@ -51,7 +64,7 @@ jobs:
           persisted_status=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["task"]["status"])' <<< "$persisted")
           test "$persisted_status" = "blocked"
           curl -fsS http://localhost:3000/tasks >/dev/null
-          echo "E2E passed: task=$task_id status=$persisted_status worker_recovered_after_queue_pause=true persisted_after_api_restart=true"
+          echo "E2E passed: task=$task_id status=$persisted_status temporal_recovered_after_server_restart=true worker_recovered_after_queue_pause=true persisted_after_api_restart=true"
       - name: Collect service logs on failure
         if: failure()
         run: docker compose logs --no-color

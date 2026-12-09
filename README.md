@@ -62,7 +62,12 @@ Supported task types: `diagnostic`, `recommendation`, `change`. The `change` typ
 
 ## Kubernetes read-only connector (initial slice)
 
-The API exposes tenant-scoped cluster registration and read-only discovery:
+The API exposes tenant-scoped cluster registration and read-only discovery. The web console is available at `/kubernetes` from the fixed Kubernetes navigation item:
+
+- Cluster registry and registration form (ops_admin-only operations enforced by the API).
+- Live summary, nodes and pods tables; missing credentials display DISCONNECTED, never sample data.
+
+API endpoints:
 
 - `POST /api/v1/kubernetes/clusters` — register `cluster_id`, `display_name` and `credential_ref` (ops_admin only).
 - `GET /api/v1/kubernetes/clusters` — list clusters in the authenticated tenant.

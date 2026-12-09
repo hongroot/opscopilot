@@ -29,9 +29,10 @@
 - [ ] Fine-grained ABAC conditions for project, environment, cluster and resource labels.
 - [x] Authentication-bound request audit identity, per-tenant SHA-256 hash chain and database append-only trigger.
 - [ ] Audit retention/export, external WORM archival and chain verification tooling.
-- [ ] Approval and policy lifecycle.
+- [x] Change-task approval request/decision lifecycle with tenant scope, 30-minute expiry, independent approver role, self-approval prevention and immutable decision records; approval does not execute changes.
+- [ ] General L0–L3 policy engine, resource-aware policy evaluation, policy administration, revocation and execution binding.
 - [ ] Real Temporal server process restart/recovery test.
 - [ ] Production-grade runtime/deployment hardening.
 - [ ] Real read-only cloud/Kubernetes connector and end-to-end diagnostic verification.
 
-OIDC identity verification, tenant filtering and baseline RBAC are implemented as separate controls. M1 remains IN_PROGRESS until fine-grained ABAC, audit retention/export, approval, Temporal server recovery, production hardening and a real read-only connector are implemented and verified.
+OIDC identity verification, tenant filtering and baseline RBAC are implemented as separate controls. M1 remains IN_PROGRESS until fine-grained ABAC, audit retention/export, general policy engine, Temporal server recovery, production hardening and a real read-only connector are implemented and verified.

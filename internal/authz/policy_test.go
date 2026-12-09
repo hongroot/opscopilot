@@ -39,3 +39,15 @@ func TestApprovalRoleSeparation(t *testing.T) {
 	if err:=Authorize(admin,ActionApprovalRequest,"tenant-a");err!=nil{t.Fatalf("admin cannot request: %v",err)}
 	if err:=Authorize(admin,ActionApprovalDecide,"tenant-a");err!=nil{t.Fatalf("admin cannot decide: %v",err)}
 }
+
+
+func TestPolicyAdministrationIsOpsAdminOnly(t *testing.T) {
+	admin:=auth.Principal{Subject:"admin",TenantID:"tenant-a",Roles:[]string{"ops_admin"}}
+	approver:=auth.Principal{Subject:"approver",TenantID:"tenant-a",Roles:[]string{"ops_approver"}}
+	operator:=auth.Principal{Subject:"operator",TenantID:"tenant-a",Roles:[]string{"ops_operator"}}
+	for _,action:=range []Action{ActionPolicyRead,ActionPolicyWrite,ActionPolicyEvaluate}{
+		if err:=Authorize(admin,action,"tenant-a");err!=nil{t.Fatalf("admin denied %s: %v",action,err)}
+		if err:=Authorize(approver,action,"tenant-a");err==nil{t.Fatalf("approver unexpectedly allowed %s",action)}
+		if err:=Authorize(operator,action,"tenant-a");err==nil{t.Fatalf("operator unexpectedly allowed %s",action)}
+	}
+}

@@ -302,6 +302,10 @@ type memoryKubernetesReader struct{}
 func (memoryKubernetesReader) Summary(_ context.Context,ref k8sconnector.ClusterRef)(k8sconnector.Summary,error){return k8sconnector.Summary{ClusterID:ref.ClusterID,ServerVersion:"v1.test"},nil}
 func (memoryKubernetesReader) ListNodes(context.Context,k8sconnector.ClusterRef,int)([]k8sconnector.Node,bool,error){return []k8sconnector.Node{{Name:"node-a",Ready:true}},true,nil}
 func (memoryKubernetesReader) ListPods(context.Context,k8sconnector.ClusterRef,string,int)([]k8sconnector.Pod,bool,error){return []k8sconnector.Pod{{Name:"pod-a",Namespace:"default",Phase:"Running"}},false,nil}
+func (memoryKubernetesReader) ListEvents(context.Context,k8sconnector.ClusterRef,string,int)([]k8sconnector.Event,bool,error){return []k8sconnector.Event{{Name:"event-a",Type:"Warning",Reason:"FailedMount"}},false,nil}
+func (memoryKubernetesReader) ListWorkloads(context.Context,k8sconnector.ClusterRef,string,int)([]k8sconnector.Workload,bool,error){return []k8sconnector.Workload{{Kind:"Deployment",Name:"api",Namespace:"default",DesiredReplicas:2,ReadyReplicas:1}},false,nil}
+func (memoryKubernetesReader) ListPersistentVolumeClaims(context.Context,k8sconnector.ClusterRef,string,int)([]k8sconnector.PersistentVolumeClaim,bool,error){return []k8sconnector.PersistentVolumeClaim{{Name:"data",Namespace:"default",Phase:"Pending"}},false,nil}
+func (memoryKubernetesReader) Diagnostics(_ context.Context,ref k8sconnector.ClusterRef,_ string,_ int)(k8sconnector.DiagnosticReport,error){return k8sconnector.DiagnosticReport{ClusterID:ref.ClusterID,Source:"live_kubernetes_api",Findings:[]k8sconnector.DiagnosticFinding{{Severity:"critical",Code:"POD_FAILED"}}},nil}
 
 func TestKubernetesClusterRegistryIsTenantScopedAndDisconnectedIsExplicit(t *testing.T) {
 	repo:=&memoryTaskRepository{}
@@ -347,4 +351,16 @@ func TestKubernetesResourceListLimitsAndTruncation(t *testing.T) {
 	if pods.Code!=http.StatusOK||!strings.Contains(pods.Body.String(),`"truncated":false`){t.Fatalf("default pod list failed: %d %s",pods.Code,pods.Body.String())}
 	invalid:=request("/api/v1/kubernetes/clusters/cluster-a/pods?limit=101")
 	if invalid.Code!=http.StatusBadRequest{t.Fatalf("oversized list limit status=%d, want 400",invalid.Code)}
+}
+
+
+func TestKubernetesDiagnosticsAndResourceReadRoutes(t *testing.T) {
+	repo:=&memoryTaskRepository{clusters:map[string]KubernetesCluster{"tenant-a/cluster-a":{TenantID:"tenant-a",ClusterID:"cluster-a",DisplayName:"Cluster A",CredentialRef:"cluster-a",Enabled:true}}}
+	handler:=NewHTTPHandler(nil,"queue",nil,repo,memoryKubernetesReader{})
+	viewer:=auth.Principal{Subject:"viewer",TenantID:"tenant-a",Roles:[]string{"ops_viewer"}}
+	for _,path:=range []string{"/api/v1/kubernetes/clusters/cluster-a/events","/api/v1/kubernetes/clusters/cluster-a/workloads","/api/v1/kubernetes/clusters/cluster-a/storage","/api/v1/kubernetes/clusters/cluster-a/diagnostics"}{
+		req:=httptest.NewRequest(http.MethodGet,path,nil);req=req.WithContext(auth.WithPrincipal(req.Context(),viewer))
+		rec:=httptest.NewRecorder();handler.ServeHTTP(rec,req)
+		if rec.Code!=http.StatusOK{t.Fatalf("%s status=%d body=%s",path,rec.Code,rec.Body.String())}
+	}
 }

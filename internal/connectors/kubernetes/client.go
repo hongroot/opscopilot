@@ -99,6 +99,7 @@ func (c *Connector) credentialPath(tenantID,ref string)(string,error){
 	if !strings.HasPrefix(resolved,root+string(os.PathSeparator)){return "",errors.New("Kubernetes credential reference escapes configured secret directory")}
 	info,err:=os.Stat(resolved);if err!=nil{return "",err}
 	if !info.Mode().IsRegular()||info.Mode().Perm()&0077!=0{return "",errors.New("Kubernetes credential bundle must be a regular file with owner-only permissions")}
+	if info.Size()>128*1024{return "",errors.New("Kubernetes credential bundle exceeds 128 KiB")}
 	return resolved,nil
 }
 

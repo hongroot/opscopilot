@@ -76,7 +76,7 @@ No kubeconfig, bearer token or CA bundle is accepted by an API request or stored
 $K8S_CREDENTIALS_DIR/<sha256(tenant_id)>/<credential_ref>.json
 ```
 
-The default `K8S_CREDENTIALS_DIR` is `/var/run/secrets/opscopilot/kubernetes`. Mount this directory read-only into the API container. Each bundle must be an owner-only regular file (mode 0600 or 0400) and contain:
+The default `K8S_CREDENTIALS_DIR` is `/var/run/secrets/opscopilot/kubernetes`. Mount this directory read-only into the API container. Each bundle must be an regular file readable only by its owner (0400/0600) or a dedicated pod fsGroup (0440/0640); group write and all world access are rejected and contain:
 
 ```json
 {

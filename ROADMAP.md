@@ -24,8 +24,8 @@
 - [x] Compose E2E verifies queued work resumes after worker outage, API restart and PostgreSQL persistence.
 - [x] OIDC issuer/signature/audience verification middleware and required tenant claim extraction implemented.
 - [x] Development identity is explicit and unknown auth modes fail closed.
-- [ ] Tenant-scoped task/event persistence and tenant-filtered repository/API methods.
-- [ ] RBAC/ABAC and tenant-scoped authorization tests.
+- [x] Tenant-scoped task/event persistence and tenant-filtered repository/API methods.
+- [ ] RBAC/ABAC role-to-action authorization tests (tenant boundary tests are included with persistence integration tests).
 - [ ] Authentication-bound audit identity and tamper-evident audit retention.
 - [ ] Approval and policy lifecycle.
 - [ ] Real Temporal server process restart/recovery test.

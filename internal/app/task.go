@@ -147,7 +147,7 @@ type TaskActivities struct { Repository TaskRepository }
 
 func (a *TaskActivities) ProcessTask(ctx context.Context, input TaskInput) (TaskExecutionResult, error) {
 	now := time.Now().UTC()
-	state := TaskState{ID: input.ID, Type: input.Type, Status: TaskStatusRunning, Description: input.Description, CreatedAt: input.CreatedAt, UpdatedAt: now}
+	state := TaskState{TenantID: input.TenantID, ID: input.ID, Type: input.Type, Status: TaskStatusRunning, Description: input.Description, CreatedAt: input.CreatedAt, UpdatedAt: now}
 	if err := a.Repository.UpdateTask(ctx, input.TenantID, state, "task.running"); err != nil { return TaskExecutionResult{}, err }
 	result := TaskExecutionResult{
 		Status: TaskStatusBlocked,

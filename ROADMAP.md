@@ -32,4 +32,4 @@
 - [ ] Production-grade runtime/deployment hardening.
 - [ ] Real read-only cloud/Kubernetes connector and end-to-end diagnostic verification.
 
-OIDC identity verification is not equivalent to tenant isolation. M1 remains IN_PROGRESS until tenant filtering, authorization, audit and approval criteria are implemented and verified.
+OIDC identity verification and tenant filtering are now implemented as separate controls. M1 remains IN_PROGRESS until RBAC/ABAC authorization, audit, approval, Temporal server recovery and a real read-only connector are implemented and verified.

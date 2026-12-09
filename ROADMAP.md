@@ -17,15 +17,19 @@
 
 ## M1 acceptance criteria
 
-- [x] Go API bootstrap and task endpoints implemented.
-- [x] Temporal workflow and worker registration implemented.
+- [x] Go API, task endpoints, Temporal workflow and worker.
 - [x] Safe behavior: no infrastructure action without connector/policy/approval.
-- [x] Initial Next.js shell with fixed nine-navigation structure and non-fabricated empty states.
-- [x] Docker Compose development topology and CI workflow added.
-- [x] Go dependency resolution, test and build verified by GitHub Actions.
-- [x] Temporal workflow test verifies activity execution and task state projection; [ ] real Temporal server restart/recovery test.
-- [x] PostgreSQL durable task projection and append-only task event history implemented.
-- [ ] Audit identity, tenant scope and tamper-evident audit retention implemented.
-- [ ] Authentication, authorization and tenant isolation implemented.
-- [ ] Approval and policy lifecycle implemented.
-- [ ] Runtime deployment verified.
+- [x] Next.js task center, Compose topology and CI workflows.
+- [x] PostgreSQL durable task projection, event history and serialized migrations.
+- [x] Compose E2E verifies queued work resumes after worker outage, API restart and PostgreSQL persistence.
+- [x] OIDC issuer/signature/audience verification middleware and required tenant claim extraction implemented.
+- [x] Development identity is explicit and unknown auth modes fail closed.
+- [x] Tenant-scoped task/event persistence and tenant-filtered repository/API methods.
+- [ ] RBAC/ABAC role-to-action authorization tests (tenant boundary tests are included with persistence integration tests).
+- [ ] Authentication-bound audit identity and tamper-evident audit retention.
+- [ ] Approval and policy lifecycle.
+- [ ] Real Temporal server process restart/recovery test.
+- [ ] Production-grade runtime/deployment hardening.
+- [ ] Real read-only cloud/Kubernetes connector and end-to-end diagnostic verification.
+
+OIDC identity verification and tenant filtering are now implemented as separate controls. M1 remains IN_PROGRESS until RBAC/ABAC authorization, audit, approval, Temporal server recovery and a real read-only connector are implemented and verified.

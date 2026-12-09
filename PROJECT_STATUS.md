@@ -3,66 +3,58 @@
 Last updated: 2026-12-09
 
 ## Repository baseline
-
 - Repository: hongroot/opscopilot
 - Default branch: main
-- Initial repository inspection found only README.md and MASTER_DEVELOPMENT_PROMPT.md.
-- No pre-existing application source, UI, database schema, or service implementation was present at inspection time. Initial code and UI scaffolding are now being established on the M1 feature branch.
-- The UI screenshot discussed in chat is not part of the repository and could not be inspected as source code.
+- Implementation is being built on the M1 feature branch.
 
 ## Current milestone
 
 ### M1 — Unified task foundation and durable execution
-
 Status: IN_PROGRESS
 
-Implemented in branch `feat/m1-durable-task-foundation`:
-- Go HTTP API bootstrap.
-- Temporal workflow and worker bootstrap.
-- Task submission, state query, cancellation, and paginated list endpoints.
-- Next.js task center connected through a same-origin API rewrite; create/list/cancel and five-second status refresh.
-- Cancellation handling persists a terminal `cancelled` state using a disconnected Temporal context.
-- Nested credential-like parameter keys and oversized task parameter payloads are rejected.
-- Strict JSON decoding rejects trailing JSON values; malformed pagination is rejected rather than silently defaulted.
-- API responses set `nosniff`, `no-store`, `no-referrer`, and frame-denial headers.
-- PostgreSQL task projection with migration-managed schema and append-only task event history.
-- Schema migrations are serialized across API and worker startup using a PostgreSQL advisory transaction lock and a migration ledger.
-- Worker activity updates task lifecycle state in PostgreSQL; API reads persisted state after workflow completion.
-- Rejects credential-like task parameter keys to keep secrets out of workflow payloads.
-- Input validation and explicit safe-blocked behavior when no infrastructure connector/executor exists.
-- Docker Compose development topology.
-- Go CI workflow and basic unit tests.
+Implemented on `feat/m1-durable-task-foundation`:
+- Go HTTP API, Temporal workflow and worker bootstrap.
+- Task submission, state query, cancellation and paginated listing.
+- Next.js task center with create/list/cancel and five-second refresh through same-origin API routing.
+- PostgreSQL task projection and append-only task event timeline.
+- Transaction-scoped PostgreSQL advisory lock and migration ledger to serialize concurrent API/worker schema initialization.
+- Worker activity persists running and terminal task states.
+- Strict JSON decoding, request-size and parameter limits, recursive credential-like key rejection, pagination validation and baseline security headers.
+- Safe blocked result when no approved connector/executor exists; no infrastructure mutation is performed.
+- Docker Compose development topology and CI workflows.
+- OIDC authentication middleware using issuer discovery, signature/issuer validation and audience verification via the OIDC verifier.
+- Required `tenant_id` claim extraction and subject/roles propagation into a request principal.
+- Explicit `AUTH_MODE=development` local identity for Compose only; unknown or unset modes fail closed. Production mode requires OIDC issuer and audience configuration.
+
+Implemented in the current tenant-isolation slice:
+- Tenant ID and creator subject are persisted with each task; task events carry tenant ID.
+- Task create/list/get/cancel and worker activity updates require and apply tenant scope; cross-tenant reads and writes return not-found.
+- Existing pre-tenant records are explicitly backfilled into the isolated `legacy-unscoped` tenant rather than exposed to authenticated tenants.
 
 Not yet implemented:
-- Authentication-bound audit identity, tenant isolation and tamper-evident audit retention.
-- Authentication, tenant isolation, RBAC/ABAC and policy engine.
-- Human approval workflow.
-- Real cloud/Kubernetes connectors and execution adapters.
-- Next.js control-plane shell with the fixed nine navigation areas; task center is API-connected, while the other infrastructure/AI modules remain placeholders.
-- Temporal in-process workflow test suite verifies registered activity execution and PostgreSQL projection updates; real Temporal server restart/recovery test remains pending.
-- Compose E2E exposed a race where API and worker attempted the initial PostgreSQL DDL concurrently. Advisory-lock migration serialization and a four-starter concurrency integration test are now committed; E2E rerun is pending.
-- Production-grade Temporal persistence and deployment configuration.
+- RBAC/ABAC enforcement and role-to-action policy.
+- Authentication-bound audit identity, tamper-evident integrity and retention controls.
+- Human approval lifecycle and policy engine.
+- Real cloud/Kubernetes connectors and isolated execution adapters.
+- Real Temporal server process restart/recovery test (current E2E verifies queued work resumes after worker outage, API restart and PostgreSQL persistence).
+- Production-grade Temporal persistence, secret management and deployment hardening.
+- Infrastructure modules beyond the connected task center remain disconnected/placeholder states.
 
 ## Verification
-
-- GitHub Actions Go CI passed: dependency resolution, `go test ./...`, and `go build ./cmd/opscopilot`.
-- GitHub Actions Web CI passed for the task-center implementation and production build.
-- Go CI and Web CI passed on commit `0ca3dbd`.
-- Compose E2E on `0ca3dbd` failed during simultaneous API/worker database initialization; the failure is understood and a migration-lock fix is committed on top. New CI verification is pending.
-- PostgreSQL task persistence integration test is configured to run in GitHub Actions against PostgreSQL 16.
-- Docker Compose stack includes PostgreSQL, Temporal development server, Go API, Worker and Next.js web. The actual multi-container runtime/restart verification remains pending.
+- Previous baseline commit `6a79e612`: Go CI, Web CI and Compose E2E passed.
+- OIDC and tenant-isolation implementation are under active CI verification; do not treat the latest run as passed until workflow conclusions are green.
+- Compose development mode is explicitly set in docker-compose.yml; it is not suitable for production exposure.
 
 ## Truth labels
-
-- REAL: Go API and Temporal integration code exists in this branch; runtime verification is pending.
-- DISCONNECTED: No cloud/Kubernetes connector credentials or endpoints are configured.
-- TODO: Items listed above as not yet implemented.
-- SIMULATED: None intentionally presented as live infrastructure data.
+- REAL: API, Temporal integration, PostgreSQL persistence, task UI and OIDC verification middleware code.
+- DEVELOPMENT ONLY: fixed local developer principal when AUTH_MODE=development.
+- DISCONNECTED: no cloud/Kubernetes connector credentials or endpoints are configured.
+- TODO: RBAC/ABAC authorization, approval, production audit and real infrastructure adapters.
+- SIMULATED: no live infrastructure metrics or cloud state are presented as real.
 
 ## Next actions
-
-1. Verify the concurrent migration-lock fix with Go CI and Compose E2E.
-2. Add authentication-bound tenant identity and audit attribution.
-3. Add authentication and tenant boundary before exposing the API beyond a trusted development network.
-4. Add approval/policy lifecycle before any production write execution.
-5. Implement OIDC authentication, request identity propagation and tenant-scoped repository access.
+1. Add RBAC/ABAC role-to-action policy and tenant-aware authorization tests.
+2. Add authentication-bound append-only audit attribution, integrity protection and retention.
+3. Add approval/policy lifecycle before any production write execution.
+4. Verify Temporal server process restart/recovery and production persistence.
+5. Add a real read-only cloud/Kubernetes connector with end-to-end diagnostic verification.

@@ -14,7 +14,7 @@
 - OIDC middleware validates issuer, token signature and audience, then extracts subject, required tenant_id and roles.
 - Explicit development-only local identity mode; production OIDC mode requires issuer and audience.
 
-### Security
+### Tenant isolation
 - Add migration 002 to attach tenant ownership and creator subject to tasks and tenant IDs to task events; legacy rows are isolated under `legacy-unscoped`.
 - Require tenant scope for task create/list/get/cancel and workflow activity persistence; add cross-tenant isolation integration assertions.
 
@@ -26,5 +26,5 @@
 - Strict JSON decoding, bounded request payloads, parameter limits and recursive credential-like parameter key rejection.
 - Baseline response security headers.
 - No infrastructure commands are executed by the M1 activity.
-- OIDC tenant claim extraction is implemented, but tenant-scoped database access and RBAC/ABAC are still pending; do not treat authentication as tenant isolation.
+- OIDC tenant claim extraction is enforced as the source of tenant scope for task APIs and workflow persistence; RBAC/ABAC and audit controls remain pending.
 - Arbitrary shell execution and credential submission are not exposed.

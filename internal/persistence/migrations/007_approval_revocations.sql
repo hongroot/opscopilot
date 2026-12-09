@@ -1,9 +1,14 @@
+CREATE UNIQUE INDEX IF NOT EXISTS idx_task_approvals_tenant_id
+  ON task_approvals(tenant_id,id);
+
 CREATE TABLE IF NOT EXISTS approval_revocations (
-    approval_id TEXT PRIMARY KEY REFERENCES task_approvals(id) ON DELETE RESTRICT,
+    approval_id TEXT PRIMARY KEY,
     tenant_id TEXT NOT NULL,
-    revoked_by_subject TEXT NOT NULL,
-    reason TEXT NOT NULL,
-    revoked_at TIMESTAMPTZ NOT NULL
+    revoked_by_subject TEXT NOT NULL CHECK (length(revoked_by_subject) > 0),
+    reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 2000),
+    revoked_at TIMESTAMPTZ NOT NULL,
+    CONSTRAINT approval_revocations_tenant_approval_fk
+      FOREIGN KEY (tenant_id,approval_id) REFERENCES task_approvals(tenant_id,id) ON DELETE RESTRICT
 );
 CREATE INDEX IF NOT EXISTS idx_approval_revocations_tenant_time
   ON approval_revocations(tenant_id, revoked_at DESC);

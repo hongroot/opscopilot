@@ -40,10 +40,10 @@ Not yet implemented:
 - Execution-time enforcement using trusted inventory attributes and canonical plan/resource digest binding; current ABAC evaluation endpoint is explicitly advisory-only.
 - External WORM archival, retention policy, external trust anchors and key separation.
 - Deterministic L0–L3 task risk classifier is implemented; trusted inventory integration, execution-time policy enforcement and verified L3 allowlist registry remain incomplete.
-- Real cloud/Kubernetes connectors and isolated execution adapters.
+- Initial tenant-scoped read-only Kubernetes REST connector and cluster registry are implemented; live cluster credentials are not configured in this repository. Cloud connectors and isolated execution adapters remain TODO.
 - Compose E2E now restarts the Temporal dev server process with a persistent SQLite volume while a workflow is queued, then verifies the same workflow resumes after the server and worker return.
 - Production-grade Temporal cluster persistence/HA, secret management and deployment hardening; Compose SQLite persistence is development-only.
-- Infrastructure modules beyond the connected task center remain disconnected/placeholder states.
+- Kubernetes module is connected to read-only APIs when a tenant-scoped credential bundle is provisioned; without it, the module explicitly reports DISCONNECTED. Other infrastructure modules remain disconnected/placeholder states.
 
 ## Verification
 - Previous baseline commit `6a79e612`: Go CI, Web CI and Compose E2E passed.
@@ -51,9 +51,9 @@ Not yet implemented:
 - Compose development mode is explicitly set in docker-compose.yml; it is not suitable for production exposure.
 
 ## Truth labels
-- REAL: API, Temporal integration, PostgreSQL persistence, task UI and OIDC verification middleware code.
+- REAL: API, Temporal integration, PostgreSQL persistence, task UI, OIDC middleware, Kubernetes read-only REST adapter code, tenant-scoped cluster registry and connector contract tests.
 - DEVELOPMENT ONLY: fixed local developer principal when AUTH_MODE=development.
-- DISCONNECTED: no cloud/Kubernetes connector credentials or endpoints are configured.
+- DISCONNECTED: no Kubernetes credential bundles or cloud credentials are provisioned; the K8s connector is available but has no live cluster configured.
 - TODO: execution-time policy enforcement with trusted inventory and connector-resolved execution-plan digest binding; external WORM archival/retention and trust anchors; Temporal server recovery and real infrastructure adapters.
 - REAL: tenant-scoped change approval APIs bind decisions to immutable SHA-256 task-intent digests; independent approver role, expiry, L2 classification and admin-only append-only revocation are enforced. Approval does not execute changes.
 - REAL: admin-only audit export and hash-chain verification APIs; new audit events persist canonical hash payloads. Legacy events without canonical payload are reported as unverifiable, not falsely marked valid.

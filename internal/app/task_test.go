@@ -12,9 +12,10 @@ import (
 
 	"go.temporal.io/sdk/testsuite"
 	"github.com/hongroot/opscopilot/internal/auth"
+	"github.com/hongroot/opscopilot/internal/policy"
 )
 
-type memoryTaskRepository struct { states []TaskState; events []string; audit []AuditEvent; auditErr error; task TaskState; approvals map[string]Approval }
+type memoryTaskRepository struct { states []TaskState; events []string; audit []AuditEvent; auditErr error; task TaskState; approvals map[string]Approval; policies map[string]policy.Rule }
 func (m *memoryTaskRepository) CreateTask(context.Context, TaskInput) error { return nil }
 func (m *memoryTaskRepository) UpdateTask(_ context.Context, _ string, state TaskState, event string) error { m.states=append(m.states,state); m.events=append(m.events,event); return nil }
 func (m *memoryTaskRepository) GetTask(_ context.Context,tenant,id string)(TaskState,error){ if m.task.ID==id && m.task.TenantID==tenant{return m.task,nil}; return TaskState{},ErrTaskNotFound }
@@ -39,6 +40,19 @@ func (m *memoryTaskRepository) DecideApproval(_ context.Context,tenant,id,approv
 func (m *memoryTaskRepository) ListApprovals(_ context.Context,tenant,status string,limit,offset int)([]Approval,int,error){
 	items:=[]Approval{};for _,a:=range m.approvals{if a.TenantID==tenant&&(status==""||a.Status==status){items=append(items,a)}}
 	total:=len(items);if offset>=len(items){return []Approval{},total,nil};end:=offset+limit;if end>len(items){end=len(items)};return items[offset:end],total,nil
+}
+
+func (m *memoryTaskRepository) CreatePolicy(_ context.Context,r policy.Rule) error {
+	if m.policies==nil {m.policies=map[string]policy.Rule{}}
+	if _,ok:=m.policies[r.ID];ok{return errors.New("duplicate policy")}
+	m.policies[r.ID]=r;return nil
+}
+func (m *memoryTaskRepository) ListPolicies(_ context.Context,tenant string,includeDisabled bool,limit,offset int)([]policy.Rule,int,error){
+	items:=[]policy.Rule{};for _,r:=range m.policies{if r.TenantID==tenant&&(includeDisabled||r.Enabled){items=append(items,r)}}
+	total:=len(items);if offset>=len(items){return []policy.Rule{},total,nil};end:=offset+limit;if end>len(items){end=len(items)};return items[offset:end],total,nil
+}
+func (m *memoryTaskRepository) DisablePolicy(_ context.Context,tenant,id string,at time.Time)error{
+	r,ok:=m.policies[id];if !ok||r.TenantID!=tenant||!r.Enabled{return ErrPolicyNotFound};r.Enabled=false;m.policies[id]=r;return nil
 }
 
 func TestValidateTaskRequest(t *testing.T) {
@@ -180,4 +194,30 @@ func TestChangeRiskCannotBeLoweredByTaskParameters(t *testing.T) {
 	risk,err:=ChangeRisk(TaskState{Type:"change"})
 	if err!=nil||risk!="high"{t.Fatalf("risk=%q err=%v; want high",risk,err)}
 	if _,err:=ChangeRisk(TaskState{Type:"diagnostic"});err==nil{t.Fatal("diagnostic tasks must not enter change approval flow")}
+}
+
+
+func TestPolicyManagementAndPreviewAreAdvisoryOnly(t *testing.T) {
+	repo:=&memoryTaskRepository{}
+	handler:=NewHTTPHandler(nil,"queue",nil,repo)
+	admin:=auth.Principal{Subject:"policy-admin",TenantID:"tenant-a",Roles:[]string{"ops_admin"}}
+	operator:=auth.Principal{Subject:"operator",TenantID:"tenant-a",Roles:[]string{"ops_operator"}}
+	request:=func(method,path,body string,p auth.Principal)*httptest.ResponseRecorder{
+		req:=httptest.NewRequest(method,path,strings.NewReader(body));req=req.WithContext(auth.WithPrincipal(req.Context(),p))
+		rec:=httptest.NewRecorder();handler.ServeHTTP(rec,req);return rec
+	}
+	created:=request(http.MethodPost,"/api/v1/policies",`{"name":"prod deploy","action":"k8s:deploy","effect":"allow","priority":100,"subject_roles":["ops_admin"],"environment":"production"}`,admin)
+	if created.Code!=http.StatusCreated{t.Fatalf("create policy status=%d body=%s",created.Code,created.Body.String())}
+	var result struct{Policy policy.Rule `json:"policy"`}
+	if err:=json.Unmarshal(created.Body.Bytes(),&result);err!=nil{t.Fatal(err)}
+	if result.Policy.TenantID!="tenant-a"||result.Policy.CreatedBy!="policy-admin"{t.Fatalf("policy tenant/creator not derived from principal: %#v",result.Policy)}
+	preview:=request(http.MethodPost,"/api/v1/policies/evaluate",`{"action":"k8s:deploy","environment":"production"}`,operator)
+	if preview.Code!=http.StatusForbidden{t.Fatalf("operator policy preview status=%d, want 403",preview.Code)}
+	preview=request(http.MethodPost,"/api/v1/policies/evaluate",`{"action":"k8s:deploy","environment":"production"}`,admin)
+	if preview.Code!=http.StatusOK{t.Fatalf("admin policy preview status=%d body=%s",preview.Code,preview.Body.String())}
+	var decision struct{Decision policy.Decision `json:"decision"`;AdvisoryOnly bool `json:"advisory_only"`;Trusted bool `json:"trusted_resource_context"`;ExecutionAuthorized bool `json:"execution_authorized"`}
+	if err:=json.Unmarshal(preview.Body.Bytes(),&decision);err!=nil{t.Fatal(err)}
+	if !decision.Decision.Allowed||!decision.AdvisoryOnly||decision.Trusted||decision.ExecutionAuthorized{t.Fatalf("policy preview incorrectly treated as execution authorization: %#v",decision)}
+	disabled:=request(http.MethodPost,"/api/v1/policies/"+result.Policy.ID+"/disable","",admin)
+	if disabled.Code!=http.StatusOK{t.Fatalf("disable policy status=%d body=%s",disabled.Code,disabled.Body.String())}
 }

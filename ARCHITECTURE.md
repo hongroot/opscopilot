@@ -43,6 +43,10 @@ Temporal is the durable workflow authority for this initial slice. The task cent
 - Agent connectivity: MCP Gateway and A2A Federation.
 - Memory and evolution: four-tier memory, compression, signed Skill Registry, evaluation and controlled promotion.
 
+## Policy engine boundary
+
+ABAC rules are tenant-scoped and may constrain subject roles, project, environment, cluster, resource kind/name and required resource labels. Explicit deny wins over any allow; matching allows use priority; no matching allow denies by default. Only `ops_admin` may create, list or disable policy rules. Policy records cannot be edited or deleted; disabling preserves history. The policy preview endpoint accepts caller-supplied resource attributes and therefore returns `advisory_only=true`, `trusted_resource_context=false` and `execution_authorized=false`. It must never be used as an execution authorization decision.
+
 ## Approval boundary
 
 Change tasks may create a tenant-scoped approval request. The requester cannot approve their own request; only `ops_approver` or `ops_admin` may decide it, and an approval expires after 30 minutes. Approval records are immutable after decision and cannot be deleted. The API explicitly returns `execution_status: not_executed`; approval is not execution authorization by itself. A future policy engine must bind approvals to a canonical plan/resource digest and revalidate policy immediately before any execution.

@@ -38,7 +38,7 @@ Implemented in the current tenant-isolation slice:
 Not yet implemented:
 - Fine-grained ABAC policies for project, environment, cluster and resource attributes.
 - Audit export, retention policy, external immutable/WORM archival and chain verification tooling.
-- Human approval lifecycle and policy engine.
+- L0–L3 resource-aware policy engine and policy administration; approval workflow is implemented as a two-person gate for change tasks.
 - Real cloud/Kubernetes connectors and isolated execution adapters.
 - Real Temporal server process restart/recovery test (current E2E verifies queued work resumes after worker outage, API restart and PostgreSQL persistence).
 - Production-grade Temporal persistence, secret management and deployment hardening.

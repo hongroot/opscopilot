@@ -95,6 +95,7 @@ func TestApprovalPersistenceEnforcesTenantAndTwoPersonDecision(t *testing.T) {
 	taskID:="approval-task-"+fmt.Sprint(now.UnixNano())
 	in:=app.TaskInput{TenantID:tenant,CreatedBySubject:"requester",ID:taskID,Type:"change",Description:"controlled deployment change",CreatedAt:now}
 	if err:=repo.CreateTask(ctx,in);err!=nil{t.Fatal(err)}
+	if _,err:=repo.db.ExecContext(ctx,"UPDATE tasks SET description=$1 WHERE tenant_id=$2 AND id=$3","tampered",tenant,taskID);err==nil{t.Fatal("task plan mutation was accepted")}
 	digest,err:=app.CanonicalTaskPlanDigest(in);if err!=nil{t.Fatal(err)}
 	a:=app.Approval{ID:"approval-"+fmt.Sprint(now.UnixNano()),TenantID:tenant,TaskID:taskID,Requester:"requester",RiskLevel:"high",RiskTier:"L2",PlanDigest:digest,Rationale:"review change plan",Status:app.ApprovalPending,RequestedAt:now,ExpiresAt:now.Add(time.Minute)}
 	if err:=repo.CreateApproval(ctx,a);err!=nil{t.Fatalf("create approval: %v",err)}

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -73,4 +74,11 @@ func TestAPIServerMustUseHTTPSOrigin(t *testing.T) {
 		bundle:=valid;bundle.APIServer=apiServer
 		if err:=validateBundle(bundle);err==nil{t.Fatalf("invalid API server accepted: %s",apiServer)}
 	}
+}
+
+
+func TestMissingCredentialBundleIsExplicitlyDisconnected(t *testing.T) {
+	connector:=NewConnector(t.TempDir())
+	_,err:=connector.Summary(context.Background(),ClusterRef{TenantID:"tenant-a",ClusterID:"cluster-a",CredentialRef:"cluster-a"})
+	if !errors.Is(err,ErrCredentialUnavailable){t.Fatalf("missing bundle error=%v, want ErrCredentialUnavailable",err)}
 }

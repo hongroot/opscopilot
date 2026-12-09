@@ -168,27 +168,27 @@ func (c *Connector) Summary(ctx context.Context,ref ClusterRef)(Summary,error){
 	return result,nil
 }
 
-func (c *Connector) ListNodes(ctx context.Context,ref ClusterRef,limit int)([]Node,error){
-	bundle,err:=c.loadBundle(ref);if err!=nil{return nil,err}
+func (c *Connector) ListNodes(ctx context.Context,ref ClusterRef,limit int)([]Node,bool,error){
+	bundle,err:=c.loadBundle(ref);if err!=nil{return nil,false,err}
 	limit=boundedLimit(limit,100)
 	var data nodeList
-	if err:=c.getJSON(ctx,bundle,fmt.Sprintf("/api/v1/nodes?limit=%d",limit),&data);err!=nil{return nil,err}
+	if err:=c.getJSON(ctx,bundle,fmt.Sprintf("/api/v1/nodes?limit=%d",limit),&data);err!=nil{return nil,false,err}
 	items:=make([]Node,0,len(data.Items))
 	for _,item:=range data.Items{n:=Node{Name:item.Metadata.Name,KubeletVersion:item.Status.NodeInfo.KubeletVersion};for _,condition:=range item.Status.Conditions{if condition.Type=="Ready"&&condition.Status=="True"{n.Ready=true;break}};items=append(items,n)}
-	return items,nil
+	return items,data.Metadata.Continue!="",nil
 }
 
-func (c *Connector) ListPods(ctx context.Context,ref ClusterRef,namespace string,limit int)([]Pod,error){
-	bundle,err:=c.loadBundle(ref);if err!=nil{return nil,err}
+func (c *Connector) ListPods(ctx context.Context,ref ClusterRef,namespace string,limit int)([]Pod,bool,error){
+	bundle,err:=c.loadBundle(ref);if err!=nil{return nil,false,err}
 	limit=boundedLimit(limit,100)
 	path:="/api/v1/pods"
-	if namespace!=""{if len(namespace)>63||!namespacePattern.MatchString(namespace){return nil,errors.New("invalid Kubernetes namespace")};path="/api/v1/namespaces/"+url.PathEscape(namespace)+"/pods"}
+	if namespace!=""{if len(namespace)>63||!namespacePattern.MatchString(namespace){return nil,false,errors.New("invalid Kubernetes namespace")};path="/api/v1/namespaces/"+url.PathEscape(namespace)+"/pods"}
 	path+=fmt.Sprintf("?limit=%d",limit)
 	var data podList
-	if err:=c.getJSON(ctx,bundle,path,&data);err!=nil{return nil,err}
+	if err:=c.getJSON(ctx,bundle,path,&data);err!=nil{return nil,false,err}
 	items:=make([]Pod,0,len(data.Items))
 	for _,item:=range data.Items{p:=Pod{Name:item.Metadata.Name,Namespace:item.Metadata.Namespace,Phase:item.Status.Phase,NodeName:item.Spec.NodeName};for _,status:=range item.Status.ContainerStatuses{p.ContainerRestarts+=status.RestartCount};items=append(items,p)}
-	return items,nil
+	return items,data.Metadata.Continue!="",nil
 }
 
 func boundedLimit(value,max int)int{if value<1{return 50};if value>max{return max};return value}

@@ -155,3 +155,30 @@ func TestPolicyPersistenceTenantScopeAndImmutableDisable(t *testing.T) {
 	if allTotal!=1||len(all)!=1||all[0].Enabled{t.Fatalf("disabled history not retained: %#v",all)}
 	if _,err:=repo.db.ExecContext(ctx,`DELETE FROM policy_rules WHERE tenant_id=$1 AND id=$2`,tenant,id);err==nil{t.Fatal("policy ledger accepted DELETE")}
 }
+
+
+func TestKubernetesClusterRegistryTenantScopeAndImmutableDisable(t *testing.T) {
+	dsn:=os.Getenv("DATABASE_URL")
+	if dsn==""{t.Skip("DATABASE_URL is not set; PostgreSQL integration test skipped")}
+	ctx,cancel:=context.WithTimeout(context.Background(),15*time.Second);defer cancel()
+	repo,err:=OpenPostgres(ctx,dsn);if err!=nil{t.Fatal(err)};defer repo.Close()
+	tenant:="k8s-tenant-"+fmt.Sprint(time.Now().UnixNano())
+	clusterID:="cluster-"+fmt.Sprint(time.Now().UnixNano())
+	cluster:=app.KubernetesCluster{TenantID:tenant,ClusterID:clusterID,DisplayName:"Production cluster",CredentialRef:"prod-a",Enabled:true,CreatedBy:"admin",CreatedAt:time.Now().UTC()}
+	if err:=repo.CreateKubernetesCluster(ctx,cluster);err!=nil{t.Fatalf("create cluster: %v",err)}
+	items,total,err:=repo.ListKubernetesClusters(ctx,tenant,false,10,0)
+	if err!=nil{t.Fatal(err)}
+	if total!=1||len(items)!=1||items[0].CredentialRef!="prod-a"{t.Fatalf("unexpected cluster list: total=%d items=%#v",total,items)}
+	other,otherTotal,err:=repo.ListKubernetesClusters(ctx,"different-tenant",true,10,0)
+	if err!=nil{t.Fatal(err)}
+	if otherTotal!=0||len(other)!=0{t.Fatalf("cross-tenant cluster visible: %#v",other)}
+	if err:=repo.DisableKubernetesCluster(ctx,tenant,clusterID,time.Now().UTC());err!=nil{t.Fatalf("disable cluster: %v",err)}
+	active,activeTotal,err:=repo.ListKubernetesClusters(ctx,tenant,false,10,0)
+	if err!=nil{t.Fatal(err)}
+	if activeTotal!=0||len(active)!=0{t.Fatalf("disabled cluster remains active: %#v",active)}
+	all,allTotal,err:=repo.ListKubernetesClusters(ctx,tenant,true,10,0)
+	if err!=nil{t.Fatal(err)}
+	if allTotal!=1||len(all)!=1||all[0].Enabled{t.Fatalf("disabled cluster history missing: %#v",all)}
+	if _,err:=repo.db.ExecContext(ctx,"UPDATE kubernetes_clusters SET display_name=$1 WHERE tenant_id=$2 AND cluster_id=$3","tampered",tenant,clusterID);err==nil{t.Fatal("cluster registry accepted UPDATE")}
+	if _,err:=repo.db.ExecContext(ctx,"DELETE FROM kubernetes_clusters WHERE tenant_id=$1 AND cluster_id=$2",tenant,clusterID);err==nil{t.Fatal("cluster registry accepted DELETE")}
+}

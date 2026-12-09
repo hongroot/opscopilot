@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS policy_rules (
     action TEXT NOT NULL,
     effect TEXT NOT NULL CHECK (effect IN ('allow','deny')),
     priority INTEGER NOT NULL CHECK (priority BETWEEN 0 AND 1000),
-    subject_roles TEXT[] NOT NULL DEFAULT '{}',
+    subject_roles JSONB NOT NULL DEFAULT '[]'::jsonb,
     selectors JSONB NOT NULL DEFAULT '{}'::jsonb,
     enabled BOOLEAN NOT NULL DEFAULT TRUE,
     created_by TEXT NOT NULL,

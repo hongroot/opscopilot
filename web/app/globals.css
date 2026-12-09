@@ -230,3 +230,5 @@ th { text-align: left; color: #607177; background: #f7f9f9; font-size: 10px; fon
 .k8s-modal-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:3px; }
 @media(max-width:1050px) { .k8s-layout { grid-template-columns:245px minmax(0,1fr); } .k8s-header { align-items:flex-start; flex-direction:column; } }
 @media(max-width:760px) { .k8s-page { padding:20px 14px; } .k8s-layout { grid-template-columns:1fr; } .k8s-cluster-panel { position:static; } .k8s-header-actions { flex-wrap:wrap; } .k8s-summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .k8s-selected-head { align-items:flex-start; flex-direction:column; } .k8s-selected-actions { flex-wrap:wrap; } }
+
+.k8s-header-actions a { text-decoration:none; }

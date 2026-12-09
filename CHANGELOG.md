@@ -41,6 +41,6 @@
 - Strict JSON decoding, bounded request payloads, parameter limits and recursive credential-like parameter key rejection.
 - Baseline response security headers.
 - No infrastructure commands are executed by the M1 activity.
-- OIDC tenant claim extraction is enforced as the source of tenant scope for task APIs and workflow persistence; RBAC/ABAC and audit controls remain pending.
+- OIDC tenant claim extraction is enforced as the source of tenant scope for task APIs and workflow persistence; baseline RBAC, tenant-scoped ABAC management and tamper-evident audit intent/outcome records are implemented.
 - Arbitrary shell execution and credential submission are not exposed.
 - Change approval does not execute changes; a resource-aware policy engine and isolated executor remain mandatory.

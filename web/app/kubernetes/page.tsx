@@ -120,6 +120,7 @@ export default function KubernetesPage(){
     }catch(e){setError(e instanceof Error?e.message:"停用失败");}
   }
 
+  const detailsReady=connection==="connected"&&!loadingDetails&&summary?.cluster_id===selectedId;
   const selected=clusters.find(c=>c.cluster_id===selectedId);
   const connectionLabel={unknown:"尚未验证",checking:"连接测试中",connected:"已连接",disconnected:"DISCONNECTED",error:"连接异常"}[connection];
 
@@ -177,15 +178,16 @@ export default function KubernetesPage(){
             </div>
             {detailError&&<div className={"k8s-connection-message "+(connection==="disconnected"?"disconnected":"error")}><CircleAlert size={17}/><div><strong>{connection==="disconnected"?"凭证未配置 · DISCONNECTED":"集群连接失败"}</strong><p>{detailError}</p><small>请检查租户隔离凭证包、API Server 地址、CA 和只读 ServiceAccount RBAC。</small></div></div>}
             {loadingDetails&&<div className="k8s-loading">正在读取真实 Kubernetes API…</div>}
-            {summary&&<div className="k8s-summary-grid">
+            {detailsReady&&summary&&<div className="k8s-summary-grid">
               <div><span>Kubernetes 版本</span><strong>{summary.server_version||"未知"}</strong></div>
               <div><span>节点健康</span><strong>{summary.ready_node_count} / {summary.node_count}</strong></div>
               <div><span>Namespaces</span><strong>{summary.namespace_count}</strong></div>
               <div><span>Pods</span><strong>{summary.pod_count}</strong></div>
             </div>}
-            {summary&&<div className="k8s-phase-row"><span>Pod 阶段</span>{Object.entries(summary.pod_phases||{}).map(([phase,count])=><span key={phase} className="k8s-phase">{phase} <b>{count}</b></span>)}{summary.truncated&&<small>汇总结果已截断</small>}</div>}
+            {detailsReady&&summary&&<div className="k8s-phase-row"><span>Pod 阶段</span>{Object.entries(summary.pod_phases||{}).map(([phase,count])=><span key={phase} className="k8s-phase">{phase} <b>{count}</b></span>)}{summary.truncated&&<small>汇总结果已截断</small>}</div>}
           </section>
 
+          {detailsReady&&<>
           <section className="panel">
             <div className="panel-title"><div><h2><CircleAlert size={15}/> 自动诊断发现</h2><p>基于实时 Kubernetes 对象的确定性规则，不代表 AI RCA 结论</p></div><span className="status-pill neutral">{findings.length} 条</span></div>
             <div className="k8s-finding-list">
@@ -193,7 +195,7 @@ export default function KubernetesPage(){
                 <span className={"k8s-severity "+finding.severity}>{finding.severity==="critical"?"严重":"警告"}</span>
                 <div><strong>{finding.summary}</strong><p>{finding.resource_kind}{finding.namespace?"/"+finding.namespace:""}/{finding.resource_name} · {finding.code}</p>{finding.evidence&&<small>{finding.evidence}</small>}</div>
               </div>)}
-              {findings.length===0&&!loadingDetails&&<div className="k8s-table-empty">当前规则未发现异常；这不等于完整 SLO/RCA 验证。</div>}
+              {findings.length===0&&!loadingDetails&&<div className="k8s-table-empty">{diagnosticTruncated?"已检查的资源中未发现异常，尚未覆盖全部资源。":"当前规则未发现异常，仍需结合业务指标验证。"}</div>}
               {diagnosticTruncated&&<div className="k8s-truncated">部分资源列表已截断，诊断结果可能不完整。</div>}
             </div>
           </section>
@@ -232,6 +234,7 @@ export default function KubernetesPage(){
               {pods.map(pod=><tr key={pod.namespace+"/"+pod.name}><td>{pod.name}</td><td>{pod.namespace}</td><td><span className="k8s-phase">{pod.phase||"Unknown"}</span></td><td>{pod.scheduling_reason||"已调度/未知"}{pod.scheduling_message&&<small className="k8s-schedule-message">{pod.scheduling_message}</small>}</td><td>{pod.node_name||"—"}</td><td>{pod.container_restarts}</td></tr>)}
             </tbody></table>{pods.length===0&&!loadingDetails&&<div className="k8s-table-empty">暂无可显示的真实 Pod 数据</div>}{truncatedPods&&<div className="k8s-truncated">当前最多显示 100 个 Pod，结果已截断。</div>}</div>
           </section>
+          </>}
         </>}
       </div>
     </div>

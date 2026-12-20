@@ -52,7 +52,7 @@ func TestReadOnlyEventsWorkloadsPVCAndDiagnostics(t *testing.T){
 			t.Fatalf("incorrect previous termination evidence: %s", finding.Evidence)
 		}
 	}
-	for _,code:=range []string{"NODE_NOT_READY","POD_FAILED","POD_UNSCHEDULABLE","GPU_SCHEDULING_INSUFFICIENT","CONTAINER_RESTARTS_HIGH","CONTAINER_CRASH_LOOP","CONTAINER_OOM_KILLED","K8S_WARNING_EVENT","WORKLOAD_REPLICAS_UNREADY","PVC_NOT_BOUND"}{if !codes[code]{t.Fatalf("diagnostic finding %s missing: %#v",code,report.Findings)}}
+	for _,code:=range []string{"NODE_NOT_READY","POD_FAILED","POD_UNSCHEDULABLE","GPU_SCHEDULING_INSUFFICIENT","CONTAINER_RESTARTS_HIGH","CONTAINER_CRASH_LOOP","CONTAINER_OOM_KILLED","VOLUME_MOUNT_FAILED","WORKLOAD_REPLICAS_UNREADY","PVC_NOT_BOUND"}{if !codes[code]{t.Fatalf("diagnostic finding %s missing: %#v",code,report.Findings)}}
 	if !report.Truncated{t.Fatal("event continuation did not propagate to report")}
 	for _,finding:=range report.Findings{for _,secret:=range []string{"do-not-leak","schedule-secret"}{if strings.Contains(finding.Evidence,secret){t.Fatalf("diagnostic evidence leaked secret %q: %#v",secret,finding)}}}
 }
@@ -63,5 +63,23 @@ func TestNamespaceScopedResourcePathValidation(t *testing.T){
 	for _,namespace:=range []string{"bad/name","UPPER","",strings.Repeat("a",64)}{
 		if namespace==""{continue}
 		if _,err:=resourceCollectionPath("/api/v1",namespace,"events");err==nil{t.Fatalf("invalid namespace %q accepted",namespace)}
+	}
+}
+
+func TestStorageWarningClassification(t *testing.T) {
+	for _, tc := range []struct{ reason, message, code, severity string }{
+		{"FailedMount", "secret not found", "VOLUME_MOUNT_FAILED", "critical"},
+		{"FailedMapVolume", "map failed", "VOLUME_MOUNT_FAILED", "critical"},
+		{"FailedAttachVolume", "timeout", "VOLUME_ATTACH_FAILED", "critical"},
+		{"FailedAttachVolume", "Multi-Attach error for volume", "VOLUME_MULTI_ATTACH", "critical"},
+		{"ProvisioningFailed", "quota", "PVC_PROVISIONING_FAILED", "warning"},
+		{"FileSystemResizeFailed", "filesystem", "VOLUME_RESIZE_FAILED", "warning"},
+		{"FailedScheduling", "unbound claims", "K8S_WARNING_EVENT", "critical"},
+		{"BackOff", "other", "K8S_WARNING_EVENT", "warning"},
+	} {
+		f := warningFinding(Event{Reason: tc.reason, Message: tc.message + " password=hidden", Namespace: "ml", InvolvedName: "train", Count: 3})
+		if f.Code != tc.code || f.Severity != tc.severity || f.Namespace != "ml" || f.ResourceName != "train" || strings.Contains(f.Evidence, "hidden") {
+			t.Errorf("%s: unexpected finding %+v", tc.reason, f)
+		}
 	}
 }

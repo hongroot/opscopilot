@@ -2,6 +2,10 @@
 
 企业级混合云智能运维与多智能体控制平面。当前仓库从 M1 持久化任务底座开始建设；功能状态以 `PROJECT_STATUS.md` 为准。
 
+## macOS 本地运行
+
+启动 Docker Desktop 后，在仓库根目录执行 `bash scripts/run-mac.sh`。脚本构建并启动开发环境，检查 API、Web 和 Worker 进程，成功后打开 http://127.0.0.1:3000 。停止服务可执行 `bash scripts/run-mac.sh stop`，数据卷会保留。默认端口 3000、5432、7233、8080 和 8088 需空闲。开发版 Compose 默认只绑定本机回环地址，已有远程访问配置需检查 OPS_BIND_IP。脚本不配置集群凭证。
+
 ## 当前实现：M1 task foundation
 
 - Go HTTP API

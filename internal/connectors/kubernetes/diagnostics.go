@@ -204,7 +204,11 @@ func (c *Connector) Diagnostics(ctx context.Context,ref ClusterRef,namespace str
 		}
 		if pod.ContainerRestarts>=10{report.Findings=append(report.Findings,DiagnosticFinding{Severity:"critical",Code:"CONTAINER_RESTARTS_HIGH",ResourceKind:"Pod",Namespace:pod.Namespace,ResourceName:pod.Name,Summary:"Pod container restart count is high",Evidence:fmt.Sprintf("restart_count=%d",pod.ContainerRestarts)})}else if pod.ContainerRestarts>=3{report.Findings=append(report.Findings,DiagnosticFinding{Severity:"warning",Code:"CONTAINER_RESTARTS",ResourceKind:"Pod",Namespace:pod.Namespace,ResourceName:pod.Name,Summary:"Pod containers have restarted repeatedly",Evidence:fmt.Sprintf("restart_count=%d",pod.ContainerRestarts)})}
 	}
-	for _,event:=range events{if strings.EqualFold(event.Type,"Warning"){severity:="warning";if event.Reason=="FailedScheduling"||event.Reason=="FailedMount"||event.Reason=="FailedAttachVolume"||event.Reason=="FailedCreate"{severity="critical"};report.Findings=append(report.Findings,DiagnosticFinding{Severity:severity,Code:"K8S_WARNING_EVENT",ResourceKind:event.InvolvedKind,Namespace:event.Namespace,ResourceName:event.InvolvedName,Summary:"Kubernetes Warning event: "+event.Reason,Evidence:event.Message})}}
+	for _, event := range events {
+		if strings.EqualFold(event.Type, "Warning") {
+			report.Findings = append(report.Findings, warningFinding(event))
+		}
+	}
 	for _,workload:=range workloads{if workload.DesiredReplicas>workload.ReadyReplicas{severity:="warning";if workload.DesiredReplicas>0&&workload.ReadyReplicas==0{severity="critical"};report.Findings=append(report.Findings,DiagnosticFinding{Severity:severity,Code:"WORKLOAD_REPLICAS_UNREADY",ResourceKind:workload.Kind,Namespace:workload.Namespace,ResourceName:workload.Name,Summary:"Workload has fewer Ready replicas than desired",Evidence:fmt.Sprintf("ready=%d desired=%d",workload.ReadyReplicas,workload.DesiredReplicas)})}}
 	for _,pvc:=range pvcs{if !strings.EqualFold(pvc.Phase,"Bound"){severity:="warning";if strings.EqualFold(pvc.Phase,"Lost"){severity="critical"};report.Findings=append(report.Findings,DiagnosticFinding{Severity:severity,Code:"PVC_NOT_BOUND",ResourceKind:"PersistentVolumeClaim",Namespace:pvc.Namespace,ResourceName:pvc.Name,Summary:"PersistentVolumeClaim is not Bound",Evidence:"phase="+pvc.Phase})}}
 	sort.SliceStable(report.Findings,func(i,j int)bool{rank:=func(s string)int{switch s{case "critical":return 0;case "warning":return 1;default:return 2}};if rank(report.Findings[i].Severity)!=rank(report.Findings[j].Severity){return rank(report.Findings[i].Severity)<rank(report.Findings[j].Severity)};if report.Findings[i].Namespace!=report.Findings[j].Namespace{return report.Findings[i].Namespace<report.Findings[j].Namespace};if report.Findings[i].ResourceKind!=report.Findings[j].ResourceKind{return report.Findings[i].ResourceKind<report.Findings[j].ResourceKind};return report.Findings[i].ResourceName<report.Findings[j].ResourceName})
@@ -217,4 +221,37 @@ func sanitizeEventMessage(message string)string{
 	lower:=strings.ToLower(message)
 	for _,key:=range []string{"bearer ","token=","token:","password=","password:","secret=","secret:","authorization:","authorization="}{if idx:=strings.Index(lower,key);idx>=0{message=message[:idx]+"[redacted]";lower=strings.ToLower(message)}}
 	return message
+}
+
+func warningFinding(event Event) DiagnosticFinding {
+	f := DiagnosticFinding{
+		Severity: "warning", Code: "K8S_WARNING_EVENT",
+		ResourceKind: event.InvolvedKind, Namespace: event.Namespace, ResourceName: event.InvolvedName,
+		Summary: "Kubernetes Warning event: " + event.Reason,
+		Evidence: sanitizeEventMessage(event.Message),
+	}
+	switch event.Reason {
+	case "FailedScheduling", "FailedCreate":
+		f.Severity = "critical"
+	case "FailedMount", "FailedMapVolume":
+		f.Code, f.Severity = "VOLUME_MOUNT_FAILED", "critical"
+		f.Summary = "Volume setup failed. Check the volume source, referenced objects and node mount events."
+	case "FailedAttachVolume":
+		f.Code, f.Severity = "VOLUME_ATTACH_FAILED", "critical"
+		f.Summary = "Volume attachment failed. Check VolumeAttachment, node topology and CSI controller events."
+		if strings.Contains(strings.ToLower(f.Evidence), "multi-attach error") {
+			f.Code = "VOLUME_MULTI_ATTACH"
+			f.Summary = "Conflicting attachment reported. Verify access modes and the previous writer before recovery."
+		}
+	case "ProvisioningFailed":
+		f.Code = "PVC_PROVISIONING_FAILED"
+		f.Summary = "Provisioning failed. Check StorageClass, quota and provisioner events."
+	case "VolumeResizeFailed", "FileSystemResizeFailed":
+		f.Code = "VOLUME_RESIZE_FAILED"
+		f.Summary = "Volume expansion failed. Check driver expansion support and filesystem events."
+	default:
+		return f
+	}
+	f.Evidence = fmt.Sprintf("reason=%s count=%d %s", event.Reason, event.Count, f.Evidence)
+	return f
 }

@@ -172,6 +172,7 @@ func (c *Connector) Diagnostics(ctx context.Context,ref ClusterRef,namespace str
 	report.Truncated=nodeTruncated||podTruncated||eventTruncated||workloadTruncated||pvcTruncated
 	for _,node:=range nodes{if !node.Ready{report.Findings=append(report.Findings,DiagnosticFinding{Severity:"critical",Code:"NODE_NOT_READY",ResourceKind:"Node",ResourceName:node.Name,Summary:"Kubernetes node is not Ready"})}}
 	for _,pod:=range pods{
+		if pod.SchedulingReason=="Unschedulable"{report.Findings=append(report.Findings,DiagnosticFinding{Severity:"critical",Code:"POD_UNSCHEDULABLE",ResourceKind:"Pod",Namespace:pod.Namespace,ResourceName:pod.Name,Summary:"Pod cannot be scheduled onto a node",Evidence:pod.SchedulingReason+" "+pod.SchedulingMessage})}else if pod.SchedulingReason!=""{report.Findings=append(report.Findings,DiagnosticFinding{Severity:"warning",Code:"POD_SCHEDULING_BLOCKED",ResourceKind:"Pod",Namespace:pod.Namespace,ResourceName:pod.Name,Summary:"Pod scheduling is blocked",Evidence:pod.SchedulingReason+" "+pod.SchedulingMessage})}
 		phase:=strings.ToLower(pod.Phase);if phase==""{phase="unknown"}
 		switch phase{
 		case "failed":report.Findings=append(report.Findings,DiagnosticFinding{Severity:"critical",Code:"POD_FAILED",ResourceKind:"Pod",Namespace:pod.Namespace,ResourceName:pod.Name,Summary:"Pod phase is Failed"})

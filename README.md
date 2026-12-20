@@ -74,7 +74,7 @@ API endpoints:
 - `GET /api/v1/kubernetes/clusters/{id}/summary` — live server version, node/namespace/pod counts and pod phases.
 - `GET /api/v1/kubernetes/clusters/{id}/nodes` and `/pods` — bounded read-only resource lists with a `truncated` indicator.
 - `GET /api/v1/kubernetes/clusters/{id}/events`, `/workloads` and `/storage` — Kubernetes events (Normal/Warning), Deployments/StatefulSets/DaemonSets and PVCs; diagnostics separately prioritizes Warning events.
-- `GET /api/v1/kubernetes/clusters/{id}/diagnostics` — deterministic rule findings for NotReady nodes, failed/pending pods, repeated restarts, Warning events, unready workloads and unbound PVCs.
+- `GET /api/v1/kubernetes/clusters/{id}/diagnostics` — deterministic rule findings for NotReady nodes, failed/pending/unschedulable pods, scheduler placement blockers, CrashLoopBackOff, image-pull failures, OOMKilled, repeated restarts, Warning events, unready workloads and unbound PVCs.
 - `POST /api/v1/kubernetes/clusters/{id}/disable` — disable a cluster registration (ops_admin only).
 
 No kubeconfig, bearer token or CA bundle is accepted by an API request or stored in PostgreSQL. The database stores only a safe `credential_ref`. The connector loads a mounted JSON secret bundle from:

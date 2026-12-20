@@ -162,14 +162,21 @@ func (c *Connector) Diagnostics(ctx context.Context,ref ClusterRef,namespace str
 	var nodeTruncated,podTruncated,eventTruncated,workloadTruncated,pvcTruncated bool
 	var wg sync.WaitGroup
 	errs:=make(chan error,5)
-	wg.Add(5)
+	var serviceFindings []DiagnosticFinding
+	var servicePartial bool
+	wg.Add(6)
+	go func() {
+		defer wg.Done()
+		serviceFindings, servicePartial = c.serviceDiagnostics(ctx, ref, namespace, limit)
+	}()
 	go func(){defer wg.Done();var err error;nodes,nodeTruncated,err=c.ListNodes(ctx,ref,limit);if err!=nil{errs<-err}}()
 	go func(){defer wg.Done();var err error;pods,podTruncated,err=c.ListPods(ctx,ref,namespace,limit);if err!=nil{errs<-err}}()
 	go func(){defer wg.Done();var err error;events,eventTruncated,err=c.ListEvents(ctx,ref,namespace,limit);if err!=nil{errs<-err}}()
 	go func(){defer wg.Done();var err error;workloads,workloadTruncated,err=c.ListWorkloads(ctx,ref,namespace,limit);if err!=nil{errs<-err}}()
 	go func(){defer wg.Done();var err error;pvcs,pvcTruncated,err=c.ListPersistentVolumeClaims(ctx,ref,namespace,limit);if err!=nil{errs<-err}}()
 	wg.Wait();close(errs);for err:=range errs{if err!=nil{return report,err}}
-	report.Truncated=nodeTruncated||podTruncated||eventTruncated||workloadTruncated||pvcTruncated
+	report.Findings = append(report.Findings, serviceFindings...)
+	report.Truncated=servicePartial||nodeTruncated||podTruncated||eventTruncated||workloadTruncated||pvcTruncated
 	for _,node:=range nodes{if !node.Ready{report.Findings=append(report.Findings,DiagnosticFinding{Severity:"critical",Code:"NODE_NOT_READY",ResourceKind:"Node",ResourceName:node.Name,Summary:"Kubernetes node is not Ready"})}}
 	for _,pod:=range pods{
 		if pod.SchedulingReason=="Unschedulable"{report.Findings=append(report.Findings,DiagnosticFinding{Severity:"critical",Code:"POD_UNSCHEDULABLE",ResourceKind:"Pod",Namespace:pod.Namespace,ResourceName:pod.Name,Summary:"Pod cannot be scheduled onto a node",Evidence:sanitizeEventMessage(pod.SchedulingReason+" "+pod.SchedulingMessage)})}else if pod.SchedulingReason!=""{report.Findings=append(report.Findings,DiagnosticFinding{Severity:"warning",Code:"POD_SCHEDULING_BLOCKED",ResourceKind:"Pod",Namespace:pod.Namespace,ResourceName:pod.Name,Summary:"Pod scheduling is blocked",Evidence:pod.SchedulingReason+" "+pod.SchedulingMessage})}

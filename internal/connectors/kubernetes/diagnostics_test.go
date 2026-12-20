@@ -52,7 +52,7 @@ func TestReadOnlyEventsWorkloadsPVCAndDiagnostics(t *testing.T){
 			t.Fatalf("incorrect previous termination evidence: %s", finding.Evidence)
 		}
 	}
-	for _,code:=range []string{"NODE_NOT_READY","POD_FAILED","POD_UNSCHEDULABLE","CONTAINER_RESTARTS_HIGH","CONTAINER_CRASH_LOOP","CONTAINER_OOM_KILLED","K8S_WARNING_EVENT","WORKLOAD_REPLICAS_UNREADY","PVC_NOT_BOUND"}{if !codes[code]{t.Fatalf("diagnostic finding %s missing: %#v",code,report.Findings)}}
+	for _,code:=range []string{"NODE_NOT_READY","POD_FAILED","POD_UNSCHEDULABLE","GPU_SCHEDULING_INSUFFICIENT","CONTAINER_RESTARTS_HIGH","CONTAINER_CRASH_LOOP","CONTAINER_OOM_KILLED","K8S_WARNING_EVENT","WORKLOAD_REPLICAS_UNREADY","PVC_NOT_BOUND"}{if !codes[code]{t.Fatalf("diagnostic finding %s missing: %#v",code,report.Findings)}}
 	if !report.Truncated{t.Fatal("event continuation did not propagate to report")}
 	for _,finding:=range report.Findings{for _,secret:=range []string{"do-not-leak","schedule-secret"}{if strings.Contains(finding.Evidence,secret){t.Fatalf("diagnostic evidence leaked secret %q: %#v",secret,finding)}}}
 }

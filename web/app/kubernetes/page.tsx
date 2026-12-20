@@ -7,7 +7,7 @@ import { Activity, ArrowLeft, Boxes, CircleAlert, Cloud, Database, Plus, Refresh
 type Cluster = { cluster_id:string; display_name:string; credential_ref:string; enabled:boolean; created_at:string };
 type Summary = { cluster_id:string; server_version:string; node_count:number; ready_node_count:number; namespace_count:number; pod_count:number; pod_phases:Record<string,number>; truncated:boolean };
 type Node = { name:string; ready:boolean; kubelet_version:string };
-type Pod = { name:string; namespace:string; phase:string; node_name:string; container_restarts:number };
+type Pod = { name:string; namespace:string; phase:string; node_name:string; container_restarts:number; scheduling_reason:string; scheduling_message:string };
 type K8sEvent = { name:string; namespace:string; type:string; reason:string; message:string; involved_kind:string; involved_name:string; count:number; first_seen:string; last_seen:string };
 type Workload = { kind:string; name:string; namespace:string; desired_replicas:number; ready_replicas:number; available_replicas:number; updated_replicas:number };
 type Claim = { name:string; namespace:string; phase:string; storage_class:string; capacity:string; volume_name:string; access_modes:string[] };
@@ -228,7 +228,7 @@ export default function KubernetesPage(){
 
           <section className="panel">
             <div className="panel-title"><div><h2><Activity size={15}/> Pod 清单</h2><p>只读取 Pod 阶段、所在节点和容器重启次数</p></div><span className="status-pill neutral">{pods.length} 条</span></div>
-            <div className="k8s-table-wrap"><table className="k8s-table"><thead><tr><th>Pod</th><th>Namespace</th><th>阶段</th><th>所在节点</th><th>容器重启</th></tr></thead><tbody>
+            <div className="k8s-table-wrap"><table className="k8s-table"><thead><tr><th>Pod</th><th>Namespace</th><th>阶段</th><th>调度状态</th><th>所在节点</th><th>容器重启</th></tr></thead><tbody>
               {pods.map(pod=><tr key={pod.namespace+"/"+pod.name}><td>{pod.name}</td><td>{pod.namespace}</td><td><span className="k8s-phase">{pod.phase||"Unknown"}</span></td><td>{pod.node_name||"—"}</td><td>{pod.container_restarts}</td></tr>)}
             </tbody></table>{pods.length===0&&!loadingDetails&&<div className="k8s-table-empty">暂无可显示的真实 Pod 数据</div>}{truncatedPods&&<div className="k8s-truncated">当前最多显示 100 个 Pod，结果已截断。</div>}</div>
           </section>

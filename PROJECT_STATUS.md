@@ -45,19 +45,22 @@ Not yet implemented:
 ## Current M7 slice
 Status: IN_PROGRESS
 - PR #9 merged: tenant-scoped read-only Kubernetes REST connector, credential-reference registry and API; Go CI and Compose E2E passed.
-- PR #10 in progress: Next.js Kubernetes operations page consumes the live read-only APIs; frontend CI is pending.
+- PR #10 merged: Next.js Kubernetes operations page consumes the live read-only APIs.
+- M7 diagnostics branch in progress: events, workloads, PVCs, deterministic findings and PodScheduled/Unschedulable evidence; latest Go CI and Compose E2E passed before the current incremental commits.
 
 ## Verification
 - PR #8 adds persistent Temporal dev-server SQLite state and a queued-workflow server-restart E2E; final-head Go CI and Compose E2E passed.
 - PR #9 adds the tenant-scoped read-only Kubernetes connector; final-head Go CI and Compose E2E passed.
+- PR #10 adds the Kubernetes operations page; merged to main.
+- M7 diagnostics incremental checks: Go CI and Compose E2E passed at commit `4304c84`; additional scheduling evidence and UI commits are awaiting the next CI run.
 - PR #7 adds approval revocation and canonical-payload audit verification/export; Go CI and Compose E2E passed on its final head.
 - Compose development mode is explicitly set in docker-compose.yml; it is not suitable for production exposure.
 
 ## Truth labels
-- REAL: API, Temporal integration, PostgreSQL persistence, task UI, OIDC middleware, Kubernetes read-only REST adapter, tenant-scoped cluster registry, Kubernetes web operations page and connector contract tests.
+- REAL: API, Temporal integration, PostgreSQL persistence, task UI, OIDC middleware, tenant-scoped Kubernetes registry and read-only connector, Kubernetes operations page, events/workloads/PVC read APIs and deterministic diagnostics. No live cluster credentials are provisioned.
 - DEVELOPMENT ONLY: fixed local developer principal when AUTH_MODE=development.
 - DISCONNECTED: no Kubernetes credential bundles or cloud credentials are provisioned; the K8s connector is available but has no live cluster configured.
-- TODO: trusted inventory-backed execution-time policy enforcement and execution-plan digest binding; external WORM archival/retention and trust anchors; production Temporal HA/backup; live Kubernetes acceptance and additional infrastructure adapters.
+- TODO: trusted inventory-backed execution-time policy enforcement and execution-plan digest binding; external WORM archival/retention and trust anchors; production Temporal HA/backup; live Kubernetes acceptance; Services/Ingress/HPA/PDB analyzers; Prometheus/log/trace correlation; GPU/DCGM, CSI and Volcano adapters.
 - REAL: tenant-scoped change approval APIs bind decisions to immutable SHA-256 task-intent digests; independent approver role, expiry, L2 classification and admin-only append-only revocation are enforced. Approval does not execute changes.
 - REAL: admin-only audit export and hash-chain verification APIs; new audit events persist canonical hash payloads. Legacy events without canonical payload are reported as unverifiable, not falsely marked valid.
 - DEVELOPMENT ONLY: Temporal dev server uses a persistent SQLite file volume so workflow history survives a container restart; this is not a production Temporal deployment.

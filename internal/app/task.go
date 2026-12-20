@@ -206,6 +206,10 @@ func (h *HTTPHandler) routes() {
 	h.mux.HandleFunc("GET /api/v1/kubernetes/clusters/{id}/summary", h.getKubernetesSummary)
 	h.mux.HandleFunc("GET /api/v1/kubernetes/clusters/{id}/nodes", h.listKubernetesNodes)
 	h.mux.HandleFunc("GET /api/v1/kubernetes/clusters/{id}/pods", h.listKubernetesPods)
+	h.mux.HandleFunc("GET /api/v1/kubernetes/clusters/{id}/events", h.listKubernetesEvents)
+	h.mux.HandleFunc("GET /api/v1/kubernetes/clusters/{id}/workloads", h.listKubernetesWorkloads)
+	h.mux.HandleFunc("GET /api/v1/kubernetes/clusters/{id}/storage", h.listKubernetesStorage)
+	h.mux.HandleFunc("GET /api/v1/kubernetes/clusters/{id}/diagnostics", h.getKubernetesDiagnostics)
 }
 
 func (h *HTTPHandler) health(w http.ResponseWriter, r *http.Request) {

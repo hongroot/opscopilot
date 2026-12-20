@@ -20,6 +20,7 @@ import (
 )
 
 var ErrCredentialUnavailable = errors.New("Kubernetes credential bundle is unavailable")
+var ErrInvalidNamespace = errors.New("invalid Kubernetes namespace")
 var credentialRefPattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 var namespacePattern = regexp.MustCompile("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
 
@@ -46,12 +47,23 @@ type Node struct {
 	KubeletVersion string `json:"kubelet_version"`
 }
 
+type ContainerIssue struct {
+	ContainerName string `json:"container_name"`
+	Reason string `json:"reason"`
+	Message string `json:"message,omitempty"`
+	ExitCode int32 `json:"exit_code,omitempty"`
+	RestartCount int64 `json:"restart_count"`
+}
+
 type Pod struct {
 	Name string `json:"name"`
 	Namespace string `json:"namespace"`
 	Phase string `json:"phase"`
 	NodeName string `json:"node_name"`
 	ContainerRestarts int64 `json:"container_restarts"`
+	ContainerIssues []ContainerIssue `json:"container_issues,omitempty"`
+	SchedulingReason string `json:"scheduling_reason,omitempty"`
+	SchedulingMessage string `json:"scheduling_message,omitempty"`
 }
 
 type CredentialBundle struct {
@@ -226,8 +238,17 @@ type podList struct {
 		} `json:"spec"`
 		Status struct {
 			Phase string `json:"phase"`
+			Conditions []struct { Type string `json:"type"`; Status string `json:"status"`; Reason string `json:"reason"`; Message string `json:"message"` } `json:"conditions"`
 			ContainerStatuses []struct {
+				Name string `json:"name"`
 				RestartCount int64 `json:"restartCount"`
+				State struct {
+					Waiting struct { Reason string `json:"reason"`; Message string `json:"message"` } `json:"waiting"`
+					Terminated struct { Reason string `json:"reason"`; ExitCode int32 `json:"exitCode"` } `json:"terminated"`
+				} `json:"state"`
+				LastTerminationState struct {
+					Terminated struct { Reason string `json:"reason"`; ExitCode int32 `json:"exitCode"` } `json:"terminated"`
+				} `json:"lastTerminationState"`
 			} `json:"containerStatuses"`
 		} `json:"status"`
 	} `json:"items"`
@@ -311,7 +332,7 @@ func (c *Connector) ListPods(ctx context.Context, ref ClusterRef, namespace stri
 	path := "/api/v1/pods"
 	if namespace != "" {
 		if len(namespace) > 63 || !namespacePattern.MatchString(namespace) {
-			return nil, false, errors.New("invalid Kubernetes namespace")
+			return nil, false, ErrInvalidNamespace
 		}
 		path = "/api/v1/namespaces/" + url.PathEscape(namespace) + "/pods"
 	}
@@ -323,8 +344,14 @@ func (c *Connector) ListPods(ctx context.Context, ref ClusterRef, namespace stri
 	items := make([]Pod, 0, len(data.Items))
 	for _, item := range data.Items {
 		p := Pod{Name: item.Metadata.Name, Namespace: item.Metadata.Namespace, Phase: item.Status.Phase, NodeName: item.Spec.NodeName}
+		for _,condition:=range item.Status.Conditions{if condition.Type=="PodScheduled"&&condition.Status=="False"{p.SchedulingReason=condition.Reason;p.SchedulingMessage=sanitizeEventMessage(condition.Message)}}
 		for _, status := range item.Status.ContainerStatuses {
 			p.ContainerRestarts += status.RestartCount
+			issue:=ContainerIssue{ContainerName:status.Name,RestartCount:status.RestartCount}
+			if status.State.Waiting.Reason!=""{issue.Reason=status.State.Waiting.Reason;issue.Message=sanitizeEventMessage(status.State.Waiting.Message)}
+			if issue.Reason==""&&status.State.Terminated.Reason!=""{issue.Reason=status.State.Terminated.Reason;issue.ExitCode=status.State.Terminated.ExitCode}
+			if issue.Reason==""&&status.LastTerminationState.Terminated.Reason!=""{issue.Reason=status.LastTerminationState.Terminated.Reason;issue.ExitCode=status.LastTerminationState.Terminated.ExitCode}
+			if issue.Reason!=""{p.ContainerIssues=append(p.ContainerIssues,issue)}
 		}
 		items = append(items, p)
 	}

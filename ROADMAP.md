@@ -15,6 +15,10 @@
 | M11 | Voice operations and PWA | TODO |
 | M12 | FinOps, unified gateway and enterprise security governance | TODO |
 
+## Capability research
+
+- Open-source adoption blueprint: [docs/OPEN_SOURCE_AI_SRE_LANDSCAPE.md](docs/OPEN_SOURCE_AI_SRE_LANDSCAPE.md). It maps HolmesGPT, K8sGPT, kagent, DCGM Exporter, Volcano and OpenTelemetry patterns onto M7–M12 without replacing the OPS AGENT control-plane architecture.
+
 ## M1 acceptance criteria
 
 - [x] Go API, task endpoints, Temporal workflow and worker.
@@ -43,6 +47,10 @@
 - [x] Tenant-scoped Kubernetes cluster registry with credential references only; raw tokens and CA bundles are never stored in PostgreSQL.
 - [x] Read-only Kubernetes HTTPS REST adapter for version, nodes, namespaces and pods; TLS CA verification, bounded responses, owner/dedicated-fsGroup tenant secret bundles and GET-only methods.
 - [x] Initial Kubernetes web operations page with tenant cluster list, registration/disable controls, live summary, node/pod tables and explicit disconnected state.
+- [x] Read-only events, workload and PVC APIs plus deterministic rule findings; event messages are length-capped and sensitive-value redacted.
+- [x] Capture PodScheduled=False conditions and scheduler messages; identify Unschedulable workloads, including GPU resource shortages, without inferring beyond Kubernetes evidence.
+- [ ] Add Services/EndpointSlices/Ingress and network path diagnostics; HPA/PDB analyzers; events-to-resource causal correlation.
+- [ ] Add Prometheus metric correlation, CSI/storage pressure, GPU/DCGM telemetry and Volcano queue/Gang scheduling diagnostics.
 - [ ] Provision a real read-only ServiceAccount credential bundle and verify against a live cluster; add full resource diagnostics and cloud connectors.
 
 OIDC identity verification, tenant filtering and baseline RBAC are implemented as separate controls. M1 remains IN_PROGRESS until trusted execution-context policy enforcement, external WORM audit archival/retention, connector-resolved execution-plan binding, Temporal server recovery, production hardening and a real read-only connector are implemented and verified.

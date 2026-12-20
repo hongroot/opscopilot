@@ -248,7 +248,7 @@ type podList struct {
 				} `json:"state"`
 				LastTerminationState struct {
 					Terminated struct { Reason string `json:"reason"`; ExitCode int32 `json:"exitCode"` } `json:"terminated"`
-				} `json:"lastTerminationState"`
+				} `json:"lastState"`
 			} `json:"containerStatuses"`
 		} `json:"status"`
 	} `json:"items"`
@@ -350,8 +350,18 @@ func (c *Connector) ListPods(ctx context.Context, ref ClusterRef, namespace stri
 			issue:=ContainerIssue{ContainerName:status.Name,RestartCount:status.RestartCount}
 			if status.State.Waiting.Reason!=""{issue.Reason=status.State.Waiting.Reason;issue.Message=sanitizeEventMessage(status.State.Waiting.Message)}
 			if issue.Reason==""&&status.State.Terminated.Reason!=""{issue.Reason=status.State.Terminated.Reason;issue.ExitCode=status.State.Terminated.ExitCode}
-			if issue.Reason==""&&status.LastTerminationState.Terminated.Reason!=""{issue.Reason=status.LastTerminationState.Terminated.Reason;issue.ExitCode=status.LastTerminationState.Terminated.ExitCode}
-			if issue.Reason!=""{p.ContainerIssues=append(p.ContainerIssues,issue)}
+			if issue.Reason != "" && issue.Reason != "Completed" {
+				p.ContainerIssues = append(p.ContainerIssues, issue)
+			}
+			// A waiting container can also have evidence from its previous run.
+			last := status.LastTerminationState.Terminated
+			if last.Reason != "" && last.Reason != "Completed" && last.Reason != issue.Reason &&
+				(issue.Reason == "" || last.Reason == "OOMKilled") {
+				p.ContainerIssues = append(p.ContainerIssues, ContainerIssue{
+					ContainerName: status.Name, RestartCount: status.RestartCount,
+					Reason: last.Reason, ExitCode: last.ExitCode, Message: "previous termination",
+				})
+			}
 		}
 		items = append(items, p)
 	}

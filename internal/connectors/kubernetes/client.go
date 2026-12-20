@@ -62,6 +62,8 @@ type Pod struct {
 	NodeName string `json:"node_name"`
 	ContainerRestarts int64 `json:"container_restarts"`
 	ContainerIssues []ContainerIssue `json:"container_issues,omitempty"`
+	SchedulingReason string `json:"scheduling_reason,omitempty"`
+	SchedulingMessage string `json:"scheduling_message,omitempty"`
 }
 
 type CredentialBundle struct {
@@ -236,6 +238,7 @@ type podList struct {
 		} `json:"spec"`
 		Status struct {
 			Phase string `json:"phase"`
+			Conditions []struct { Type string `json:"type"`; Status string `json:"status"`; Reason string `json:"reason"`; Message string `json:"message"` } `json:"conditions"`
 			ContainerStatuses []struct {
 				Name string `json:"name"`
 				RestartCount int64 `json:"restartCount"`
@@ -341,6 +344,7 @@ func (c *Connector) ListPods(ctx context.Context, ref ClusterRef, namespace stri
 	items := make([]Pod, 0, len(data.Items))
 	for _, item := range data.Items {
 		p := Pod{Name: item.Metadata.Name, Namespace: item.Metadata.Namespace, Phase: item.Status.Phase, NodeName: item.Spec.NodeName}
+		for _,condition:=range item.Status.Conditions{if condition.Type=="PodScheduled"&&condition.Status=="False"{p.SchedulingReason=condition.Reason;p.SchedulingMessage=sanitizeEventMessage(condition.Message)}}
 		for _, status := range item.Status.ContainerStatuses {
 			p.ContainerRestarts += status.RestartCount
 			issue:=ContainerIssue{ContainerName:status.Name,RestartCount:status.RestartCount}

@@ -15,6 +15,10 @@
 | M11 | Voice operations and PWA | TODO |
 | M12 | FinOps, unified gateway and enterprise security governance | TODO |
 
+## Capability research
+
+- Open-source adoption blueprint: [docs/OPEN_SOURCE_AI_SRE_LANDSCAPE.md](docs/OPEN_SOURCE_AI_SRE_LANDSCAPE.md). It maps HolmesGPT, K8sGPT, kagent, DCGM Exporter, Volcano and OpenTelemetry patterns onto M7–M12 without replacing the OPS AGENT control-plane architecture.
+
 ## M1 acceptance criteria
 
 - [x] Go API, task endpoints, Temporal workflow and worker.

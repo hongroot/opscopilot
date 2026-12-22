@@ -164,7 +164,13 @@ func (c *Connector) Diagnostics(ctx context.Context,ref ClusterRef,namespace str
 	errs:=make(chan error,5)
 	var serviceFindings []DiagnosticFinding
 	var servicePartial bool
-	wg.Add(6)
+	var volcanoFindings []DiagnosticFinding
+	var volcanoPartial bool
+	wg.Add(7)
+	go func() {
+		defer wg.Done()
+		volcanoFindings, volcanoPartial = c.volcanoDiagnostics(ctx, ref, namespace, limit, report.GeneratedAt)
+	}()
 	go func() {
 		defer wg.Done()
 		serviceFindings, servicePartial = c.serviceDiagnostics(ctx, ref, namespace, limit)
@@ -176,7 +182,8 @@ func (c *Connector) Diagnostics(ctx context.Context,ref ClusterRef,namespace str
 	go func(){defer wg.Done();var err error;pvcs,pvcTruncated,err=c.ListPersistentVolumeClaims(ctx,ref,namespace,limit);if err!=nil{errs<-err}}()
 	wg.Wait();close(errs);for err:=range errs{if err!=nil{return report,err}}
 	report.Findings = append(report.Findings, serviceFindings...)
-	report.Truncated=servicePartial||nodeTruncated||podTruncated||eventTruncated||workloadTruncated||pvcTruncated
+	report.Findings = append(report.Findings, volcanoFindings...)
+	report.Truncated=volcanoPartial||servicePartial||nodeTruncated||podTruncated||eventTruncated||workloadTruncated||pvcTruncated
 	for _,node:=range nodes{if !node.Ready{report.Findings=append(report.Findings,DiagnosticFinding{Severity:"critical",Code:"NODE_NOT_READY",ResourceKind:"Node",ResourceName:node.Name,Summary:"Kubernetes node is not Ready"})}}
 	for _,pod:=range pods{
 		if finding, ok := gpuSchedulingFinding(pod); ok {

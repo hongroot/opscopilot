@@ -158,6 +158,12 @@ func (c *Connector) httpClient(bundle CredentialBundle) (*http.Client, error) {
 	}, nil
 }
 
+type kubeStatusError int
+
+func (s kubeStatusError) Error() string {
+	return fmt.Sprintf("Kubernetes API returned HTTP %d", int(s))
+}
+
 func (c *Connector) getJSON(ctx context.Context, bundle CredentialBundle, path string, out any) error {
 	client, err := c.httpClient(bundle)
 	if err != nil {
@@ -176,7 +182,7 @@ func (c *Connector) getJSON(ctx context.Context, bundle CredentialBundle, path s
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("Kubernetes API returned HTTP %d", resp.StatusCode)
+		return kubeStatusError(resp.StatusCode)
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024+1))
 	if err != nil {

@@ -1,3 +1,4 @@
+import {DiagnosticProgress} from "./DiagnosticProgress";
 import {diagnosisSteps,sampleEvidence} from "./diagnosis";
 import {Login,Account} from "./Login";
 import {AddModel,Groups,Pick,Policy,ModelPick} from "./Composer";
@@ -516,6 +517,18 @@ function App({account}) {
     ref,
   };
   const diagnostic = skill==="故障诊断" || /根因|故障诊断|模拟排障/.test(draft);
+  function selectDiagnosticModel(){
+    if (!db.models["快速"]) return M("模型中心");
+    O("快速"); Y(false); sessionStorage.removeItem("opsLocal");
+  }
+  function recoverDiagnosis(request){
+    if (draft.trim() && !confirm("用这条问题替换当前草稿？")) return;
+    R(request.expert || "Ops Agent");
+    K(request.skill || "故障诊断");
+    F((request.files || []).filter(id=>docs.some(x=>x.id===id)));
+    content(request.content);
+    selectDiagnosticModel();
+  }
   async function loadSample() {
     const before = editor.getText();
     try {
@@ -527,6 +540,10 @@ function App({account}) {
   }
   async function submit(plan: string[] = []) {
     if (!payload.prompt || busy) return;
+    if (diagnostic && local && !plan.length && !confirm("当前为本地模式，只能检索资料。确定只做本地检索？取消可选择模型进行三步分析。")) {
+      selectDiagnosticModel();
+      return;
+    }
     if (diagnostic && !local && !plan.length) plan = diagnosisSteps;
     if (diagnostic && !local && !db.models[mode] && mode!=="均衡") return M("模型中心");
     if (
@@ -540,7 +557,7 @@ function App({account}) {
     B(true);
     close();
     const expired=enabled && task && Date.now()/1000-task.updated>=hours*3600;
-    let base = [...(expired?[]:logs), { role: "user", content: draft, files }],
+    let base = [...(expired?[]:logs), { role: "user", content: draft, files, skill, expert: role }],
       m: any = { role: "assistant", content: "", logs: [], artifacts: [] };
     L([...base, m]);
     content();
@@ -1391,9 +1408,12 @@ function App({account}) {
                             {m.status === "failed" ? "执行失败" : "已取消"}
                           </small>
                         )}
+                        {(logs[i-1]?.skill==="故障诊断" || /根因|故障诊断|模拟排障/.test(logs[i-1]?.content||"")) &&
+                          <DiagnosticProgress message={m} request={logs[i-1]} active={busy && i===logs.length-1}
+                            retry={!busy && i===logs.length-1 ? recoverDiagnosis : null}/>}
                         {m.logs?.map((x, j) => (
                           <small key={j}>
-                            <Check size={14} /> {x}
+                            <span>·</span> {x}
                           </small>
                         ))}
                         <MD

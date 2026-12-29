@@ -848,3 +848,7 @@ dialog pre {
 .box .expert-menu button {width:100%;justify-content:flex-start;padding:10px;gap:10px;border-radius:9px}
 .expert-menu button[aria-selected=true],.expert-menu button:hover {background:#edf7f4;color:#086b5c}
 .badges span {font-size:.82em;color:#176657;align-self:center}
+.diagnosis-progress {margin:12px 0;padding:14px 16px;border:1px solid #dfe9e6;border-radius:14px;font-size:14px;max-width:540px;background:#fafcfb}
+.diagnosis-progress div {display:flex;justify-content:space-between;margin-top:9px;color:#677373}
+.diagnosis-progress div[data-stage="进行中"],.diagnosis-progress div[data-stage="已完成"] span:last-child {color:#007866;font-weight:600}
+.diagnosis-progress button {background:#087668;color:white;padding:7px 12px;border-radius:9px}

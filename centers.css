@@ -1,0 +1,154 @@
+.centers {
+  container-type: inline-size;
+  margin: 20px 0 26px;
+  color: #152733;
+}
+.centers .chead,
+.centers .cactions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.centers .chead > span {
+  color: #956021;
+  background: #fff3dd;
+  border-radius: 6px;
+  padding: 3px 7px;
+  font-size: 12px;
+}
+.hub .centers .chead small {
+  margin: 0 auto 0 0;
+  color: #687681;
+}
+.centers .chead > div {
+  background: #f2f5f6;
+  padding: 3px;
+  border-radius: 10px;
+  display: flex;
+}
+.market .hub .centers button,
+.hub .centers button {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 11px;
+  font-size: 13px;
+  border-radius: 8px;
+  color: #5c6874;
+}
+.hub .centers .chead button[aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 4px #243f4930;
+  color: #116d63;
+}
+.centers .cgrid {
+  display: grid;
+  gap: 13px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.hub .centers .cgrid .cblock {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+  padding: 18px;
+  border-radius: 17px;
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--ink) 15%, white);
+  background: linear-gradient(
+    138deg,
+    color-mix(in srgb, var(--ink) 9%, white),
+    white 91%
+  );
+  transition: box-shadow 0.2s;
+}
+.hub .centers .cgrid .cblock:hover,
+.hub .centers .cgrid .cblock[aria-pressed="true"] {
+  box-shadow: 0 4px 16px #19354412;
+  border-color: var(--ink);
+}
+.centers .cblock strong {
+  display: block;
+  color: #192933;
+  font-size: 16px;
+  letter-spacing: -0.35px;
+}
+.centers .cblock > b {
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: auto;
+}
+.centers .cblock > svg:last-child {
+  position: absolute;
+  top: 15px;
+  right: 13px;
+}
+.hub .centers .cgrid .compact {
+  grid-column: span 2;
+  flex-direction: row;
+  align-items: center;
+  padding: 15px 18px;
+  background: white;
+}
+.hub .centers .compact > b {
+  margin: 0 18px 0 auto;
+}
+.centers .cdetail {
+  margin-top: 14px;
+  border: 1px solid #dee6e7;
+  padding: 18px;
+  border-radius: 15px;
+}
+.centers table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+}
+.centers :is(td, th) {
+  padding: 10px;
+  border-bottom: 1px solid #edf0f1;
+}
+.centers th,
+.centers .cactions button {
+  background: #f4f7f7;
+}
+.centers .cactions {
+  font-size: 13px;
+  margin: 0;
+}
+@container (max-width:780px) {
+  .centers .cgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hub .centers .cgrid .cblock:not(.compact) {
+    padding: 14px;
+    gap: 8px;
+  }
+  .centers .cblock strong {
+    font-size: 14px;
+  }
+}
+@container (max-width:440px) {
+  .centers .cgrid {
+    gap: 6px;
+  }
+  .hub .centers .compact > b {
+    font-size: 11px;
+  }
+  .centers .cblock > svg:last-child {
+    display: none;
+  }
+  .hub .centers .cgrid .compact {
+    padding: 10px;
+    flex-wrap: wrap;
+  }
+}
+.hub .centers .cgrid button.cblock > svg:first-child {width:42px;height:42px}
+.hub .directory .dcards button span > svg[viewBox="0 0 48 48"]{width:30px;height:30px}
+.hub .directory .dcards button span > img{width:24px;height:32px}

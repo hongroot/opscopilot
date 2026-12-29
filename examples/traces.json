@@ -1,0 +1,556 @@
+{
+  "simulated": true,
+  "prod": {
+    "traces": [
+      {
+        "id": "trace-482",
+        "time": "14:03:05",
+        "spans": [
+          {
+            "id": 0,
+            "parent": null,
+            "service": "gateway",
+            "op": "POST /checkout",
+            "start": 0,
+            "duration": 2840,
+            "failed": true
+          },
+          {
+            "id": 1,
+            "parent": 0,
+            "service": "checkout",
+            "op": "提交订单",
+            "start": 8,
+            "duration": 2820,
+            "failed": true
+          },
+          {
+            "id": 2,
+            "parent": 1,
+            "service": "Redis",
+            "op": "GET cart",
+            "start": 14,
+            "duration": 6,
+            "failed": false
+          },
+          {
+            "id": 3,
+            "parent": 1,
+            "service": "inventory",
+            "op": "校验库存",
+            "start": 24,
+            "duration": 48,
+            "failed": false
+          },
+          {
+            "id": 4,
+            "parent": 1,
+            "service": "orders",
+            "op": "查询订单",
+            "start": 80,
+            "duration": 2722,
+            "failed": true
+          },
+          {
+            "id": 5,
+            "parent": 4,
+            "service": "MySQL",
+            "op": "等待连接",
+            "start": 86,
+            "duration": 2410,
+            "failed": true
+          }
+        ],
+        "logs": [
+          {
+            "span": 2,
+            "trace": "trace-482",
+            "level": "INFO",
+            "message": "cart cache hit",
+            "offset": 20
+          },
+          {
+            "span": 3,
+            "trace": "trace-482",
+            "level": "INFO",
+            "message": "stock check OK",
+            "offset": 72
+          },
+          {
+            "span": 5,
+            "trace": "trace-482",
+            "level": "ERROR",
+            "message": "DB pool timeout · 98/100 active",
+            "offset": 2496
+          },
+          {
+            "span": 4,
+            "trace": "trace-482",
+            "level": "ERROR",
+            "message": "connection unavailable",
+            "offset": 2802
+          },
+          {
+            "span": 0,
+            "trace": "trace-482",
+            "level": "ERROR",
+            "message": "HTTP 504",
+            "offset": 2840
+          }
+        ],
+        "queries": []
+      },
+      {
+        "id": "trace-480",
+        "time": "14:03:03",
+        "spans": [
+          {
+            "id": 0,
+            "parent": null,
+            "service": "gateway",
+            "op": "POST /checkout",
+            "start": 0,
+            "duration": 2680,
+            "failed": false
+          },
+          {
+            "id": 1,
+            "parent": 0,
+            "service": "checkout",
+            "op": "提交订单",
+            "start": 8,
+            "duration": 2660,
+            "failed": false
+          },
+          {
+            "id": 2,
+            "parent": 1,
+            "service": "Redis",
+            "op": "GET cart",
+            "start": 14,
+            "duration": 6,
+            "failed": false
+          },
+          {
+            "id": 3,
+            "parent": 1,
+            "service": "inventory",
+            "op": "校验库存",
+            "start": 24,
+            "duration": 48,
+            "failed": false
+          },
+          {
+            "id": 4,
+            "parent": 1,
+            "service": "orders",
+            "op": "查询订单",
+            "start": 80,
+            "duration": 2562,
+            "failed": false
+          },
+          {
+            "id": 5,
+            "parent": 4,
+            "service": "MySQL",
+            "op": "等待连接",
+            "start": 86,
+            "duration": 12,
+            "failed": false
+          },
+          {
+            "id": 6,
+            "parent": 4,
+            "service": "MySQL",
+            "op": "查询订单",
+            "start": 100,
+            "duration": 2180,
+            "failed": false
+          },
+          {
+            "id": 7,
+            "parent": 4,
+            "service": "MySQL",
+            "op": "查询明细",
+            "start": 2285,
+            "duration": 245,
+            "failed": false
+          }
+        ],
+        "logs": [
+          {
+            "span": 2,
+            "trace": "trace-480",
+            "level": "INFO",
+            "message": "cart cache hit",
+            "offset": 20
+          },
+          {
+            "span": 3,
+            "trace": "trace-480",
+            "level": "INFO",
+            "message": "stock check OK",
+            "offset": 72
+          },
+          {
+            "span": 5,
+            "trace": "trace-480",
+            "level": "INFO",
+            "message": "connection acquired",
+            "offset": 98
+          },
+          {
+            "span": 6,
+            "trace": "trace-480",
+            "level": "WARN",
+            "message": "SQL 2180 ms · rows_examined=186240",
+            "offset": 2280
+          },
+          {
+            "span": 7,
+            "trace": "trace-480",
+            "level": "WARN",
+            "message": "SQL 245 ms · rows_examined=32400",
+            "offset": 2530
+          },
+          {
+            "span": 4,
+            "trace": "trace-480",
+            "level": "INFO",
+            "message": "orders fetched",
+            "offset": 2642
+          },
+          {
+            "span": 0,
+            "trace": "trace-480",
+            "level": "INFO",
+            "message": "HTTP 200",
+            "offset": 2680
+          }
+        ],
+        "queries": [
+          {
+            "trace": "trace-480",
+            "span": 6,
+            "sql": "SELECT id, status FROM orders WHERE tenant_id = ? AND status = ? ORDER BY created_at DESC LIMIT 20",
+            "ms": 2180,
+            "examined": 186240,
+            "rows": 20,
+            "slow": true
+          },
+          {
+            "trace": "trace-480",
+            "span": 7,
+            "sql": "SELECT order_id, SUM(quantity) FROM order_items WHERE order_id IN (?, ?, ?) GROUP BY order_id",
+            "ms": 245,
+            "examined": 32400,
+            "rows": 3,
+            "slow": true
+          }
+        ]
+      }
+    ]
+  },
+  "staging": {
+    "traces": [
+      {
+        "id": "trace-481",
+        "time": "14:03:05",
+        "spans": [
+          {
+            "id": 0,
+            "parent": null,
+            "service": "gateway",
+            "op": "POST /checkout",
+            "start": 0,
+            "duration": 182,
+            "failed": false
+          },
+          {
+            "id": 1,
+            "parent": 0,
+            "service": "checkout",
+            "op": "提交订单",
+            "start": 8,
+            "duration": 162,
+            "failed": false
+          },
+          {
+            "id": 2,
+            "parent": 1,
+            "service": "Redis",
+            "op": "GET cart",
+            "start": 14,
+            "duration": 6,
+            "failed": false
+          },
+          {
+            "id": 3,
+            "parent": 1,
+            "service": "inventory",
+            "op": "校验库存",
+            "start": 24,
+            "duration": 48,
+            "failed": false
+          },
+          {
+            "id": 4,
+            "parent": 1,
+            "service": "orders",
+            "op": "查询订单",
+            "start": 80,
+            "duration": 64,
+            "failed": false
+          },
+          {
+            "id": 5,
+            "parent": 4,
+            "service": "MySQL",
+            "op": "等待连接",
+            "start": 86,
+            "duration": 12,
+            "failed": false
+          },
+          {
+            "id": 6,
+            "parent": 4,
+            "service": "MySQL",
+            "op": "查询订单",
+            "start": 100,
+            "duration": 25,
+            "failed": false
+          },
+          {
+            "id": 7,
+            "parent": 4,
+            "service": "MySQL",
+            "op": "查询明细",
+            "start": 126,
+            "duration": 10,
+            "failed": false
+          }
+        ],
+        "logs": [
+          {
+            "span": 2,
+            "trace": "trace-481",
+            "level": "INFO",
+            "message": "cart cache hit",
+            "offset": 20
+          },
+          {
+            "span": 3,
+            "trace": "trace-481",
+            "level": "INFO",
+            "message": "stock check OK",
+            "offset": 72
+          },
+          {
+            "span": 5,
+            "trace": "trace-481",
+            "level": "INFO",
+            "message": "connection acquired",
+            "offset": 98
+          },
+          {
+            "span": 6,
+            "trace": "trace-481",
+            "level": "INFO",
+            "message": "SQL 25 ms · rows_examined=20",
+            "offset": 125
+          },
+          {
+            "span": 7,
+            "trace": "trace-481",
+            "level": "INFO",
+            "message": "SQL 10 ms · rows_examined=12",
+            "offset": 136
+          },
+          {
+            "span": 4,
+            "trace": "trace-481",
+            "level": "INFO",
+            "message": "orders fetched",
+            "offset": 144
+          },
+          {
+            "span": 0,
+            "trace": "trace-481",
+            "level": "INFO",
+            "message": "HTTP 200",
+            "offset": 182
+          }
+        ],
+        "queries": [
+          {
+            "trace": "trace-481",
+            "span": 6,
+            "sql": "SELECT id, status FROM orders WHERE tenant_id = ? AND status = ? ORDER BY created_at DESC LIMIT 20",
+            "ms": 25,
+            "examined": 20,
+            "rows": 20,
+            "slow": false
+          },
+          {
+            "trace": "trace-481",
+            "span": 7,
+            "sql": "SELECT order_id, SUM(quantity) FROM order_items WHERE order_id IN (?, ?, ?) GROUP BY order_id",
+            "ms": 10,
+            "examined": 12,
+            "rows": 3,
+            "slow": false
+          }
+        ]
+      },
+      {
+        "id": "trace-479",
+        "time": "14:03:03",
+        "spans": [
+          {
+            "id": 0,
+            "parent": null,
+            "service": "gateway",
+            "op": "POST /checkout",
+            "start": 0,
+            "duration": 182,
+            "failed": false
+          },
+          {
+            "id": 1,
+            "parent": 0,
+            "service": "checkout",
+            "op": "提交订单",
+            "start": 8,
+            "duration": 162,
+            "failed": false
+          },
+          {
+            "id": 2,
+            "parent": 1,
+            "service": "Redis",
+            "op": "GET cart",
+            "start": 14,
+            "duration": 6,
+            "failed": false
+          },
+          {
+            "id": 3,
+            "parent": 1,
+            "service": "inventory",
+            "op": "校验库存",
+            "start": 24,
+            "duration": 48,
+            "failed": false
+          },
+          {
+            "id": 4,
+            "parent": 1,
+            "service": "orders",
+            "op": "查询订单",
+            "start": 80,
+            "duration": 64,
+            "failed": false
+          },
+          {
+            "id": 5,
+            "parent": 4,
+            "service": "MySQL",
+            "op": "等待连接",
+            "start": 86,
+            "duration": 12,
+            "failed": false
+          },
+          {
+            "id": 6,
+            "parent": 4,
+            "service": "MySQL",
+            "op": "查询订单",
+            "start": 100,
+            "duration": 25,
+            "failed": false
+          },
+          {
+            "id": 7,
+            "parent": 4,
+            "service": "MySQL",
+            "op": "查询明细",
+            "start": 126,
+            "duration": 10,
+            "failed": false
+          }
+        ],
+        "logs": [
+          {
+            "span": 2,
+            "trace": "trace-479",
+            "level": "INFO",
+            "message": "cart cache hit",
+            "offset": 20
+          },
+          {
+            "span": 3,
+            "trace": "trace-479",
+            "level": "INFO",
+            "message": "stock check OK",
+            "offset": 72
+          },
+          {
+            "span": 5,
+            "trace": "trace-479",
+            "level": "INFO",
+            "message": "connection acquired",
+            "offset": 98
+          },
+          {
+            "span": 6,
+            "trace": "trace-479",
+            "level": "INFO",
+            "message": "SQL 25 ms · rows_examined=20",
+            "offset": 125
+          },
+          {
+            "span": 7,
+            "trace": "trace-479",
+            "level": "INFO",
+            "message": "SQL 10 ms · rows_examined=12",
+            "offset": 136
+          },
+          {
+            "span": 4,
+            "trace": "trace-479",
+            "level": "INFO",
+            "message": "orders fetched",
+            "offset": 144
+          },
+          {
+            "span": 0,
+            "trace": "trace-479",
+            "level": "INFO",
+            "message": "HTTP 200",
+            "offset": 182
+          }
+        ],
+        "queries": [
+          {
+            "trace": "trace-479",
+            "span": 6,
+            "sql": "SELECT id, status FROM orders WHERE tenant_id = ? AND status = ? ORDER BY created_at DESC LIMIT 20",
+            "ms": 25,
+            "examined": 20,
+            "rows": 20,
+            "slow": false
+          },
+          {
+            "trace": "trace-479",
+            "span": 7,
+            "sql": "SELECT order_id, SUM(quantity) FROM order_items WHERE order_id IN (?, ?, ?) GROUP BY order_id",
+            "ms": 10,
+            "examined": 12,
+            "rows": 3,
+            "slow": false
+          }
+        ]
+      }
+    ]
+  }
+}

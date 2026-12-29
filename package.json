@@ -1,0 +1,37 @@
+{
+  "name": "opscopilot",
+  "version": "1.2.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "python -m unittest test_app test_hub test_workspace test_ops test_topology test_notify test_traces test_model_check",
+    "build": "tsc --noEmit && vite build",
+    "start": "python -m uvicorn app:app --port 8765",
+    "desktop": "electron desktop.cjs",
+    "predesktop": "node node_modules/electron/install.js",
+    "connectors": "python connectors.py",
+    "acceptance": "python acceptance.py && python accept_ops.py"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@tiptap/extension-placeholder": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "prettier": "^3.10.3"
+  }
+}

@@ -1,0 +1,110 @@
+.tracedemo {
+  margin: 20px 0;
+  border-block: 1px solid #e5ecec;
+  padding: 12px 0 18px;
+  font-size: 13px;
+}
+.tracedemo .trtools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.tracedemo .trtools strong {
+  margin-right: auto;
+}
+.hub .tracedemo .trtools button {
+  background: #edf3f3;
+}
+.hub .tracedemo .trtools button[aria-pressed="true"],
+.hub .tracedemo .trtools button:only-of-type {
+  background: #087865;
+  color: white;
+}
+.tracedemo .water {
+  overflow: auto;
+  margin: 16px 0;
+}
+.hub .tracedemo .water .spanrow,
+.tracedemo .tick {
+  display: grid;
+  grid-template-columns: 210px 1fr 74px;
+  width: 100%;
+  min-width: 520px;
+  text-align: left;
+  gap: 0;
+  padding: 7px 4px;
+  align-items: center;
+  font-size: 12px;
+  border-radius: 4px;
+}
+.tracedemo .tick {
+  grid-template-columns: 210px 1fr 1fr auto;
+  padding-right: 78px;
+  background: #f5f7f7;
+}
+.tracedemo .tick span:nth-child(3) {
+  transform: translateX(-15px);
+}
+.hub .tracedemo .water .spanrow[aria-pressed="true"],
+.hub .tracedemo .water .spanrow:hover {
+  background: #ecf8f6;
+}
+.tracedemo .spanrow div {
+  background: linear-gradient(90deg, #e1e9eb 1px, transparent 1px) 0 0/25% 100%;
+  position: relative;
+  height: 15px;
+}
+.tracedemo .spanrow i {
+  display: block;
+  position: absolute;
+  min-width: 3px;
+  height: 100%;
+  border-radius: 4px;
+}
+.tracedemo .spanrow b {
+  justify-self: end;
+}
+.tracedemo .termlog {
+  background: #152631;
+  color: #def3f0;
+  padding: 14px;
+  border-radius: 10px;
+  font: 12px/2 monospace;
+}
+.tracedemo .termlog time {
+  display: inline-block;
+  width: 75px;
+  color: #9caeb7;
+}
+.tracedemo .termlog b {
+  color: #70e0bc;
+}
+.tracedemo .termlog .ERROR {
+  color: #ff9683;
+}
+.tracedemo .termlog .WARN {
+  color: #ffca68;
+}
+.tracedemo .sqlbox {
+  background: #f6f5fc;
+  margin: 8px 0;
+  padding: 6px 12px;
+  border-radius: 10px;
+}
+.tracedemo .sqlbox[data-focus="true"] {
+  outline: 1px solid #806ccc;
+}
+.hub .tracedemo .sqlbox button {
+  color: #6250aa;
+  padding-left: 0;
+  font-weight: bold;
+}
+.hub .tracedemo pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tracedemo a {
+  color: #087865;
+}

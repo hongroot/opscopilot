@@ -1,0 +1,204 @@
+#root .picker {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(330px, calc(100vw - 16px));
+  background: white;
+  border: 1px solid #e2e2e2;
+  border-radius: 18px;
+  padding: 8px;
+  box-shadow: 0 8px 35px #0001;
+  overflow: auto;
+  color: #191919;
+  font-size: 14px;
+}
+#root .picker button {
+  width: 100%;
+  padding: 10px;
+  margin: 0;
+  gap: 10px;
+  color: #191919;
+  font-size: 14px;
+}
+#root .picker button:disabled {
+  color: #999;
+}
+#root .picker button:hover {
+  background: #f5f5f5;
+}
+#root .picker button svg:last-child:not(:first-child) {
+  margin-left: auto;
+  color: #0b9;
+}
+#root .picker label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  background: #f6f6f6;
+  border-radius: 10px;
+}
+#root .picker input {
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  background: none;
+}
+#root .picker hr {
+  border: 0;
+  border-top: 1px solid #eee;
+}
+#root .picker p {
+  padding: 0 10px;
+  line-height: 1.7;
+  color: #777;
+}
+#root .pick-trigger span,
+#root .picker button span {
+  white-space: nowrap;
+  max-width: 185px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#root .picker small {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#root .bar .pick-trigger {
+  color: #111;
+  margin-left: auto;
+}
+#root .pick-trigger[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+#root .wrap footer > button {
+  margin: 0;
+  color: #666;
+  font-size: 14px;
+  max-width: 48%;
+}
+#root .wrap footer {
+  justify-content: flex-start;
+}
+.add-model fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.add-model label {
+  display: block;
+  margin: 12px 0;
+}
+.add-model input,
+.add-model select {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #ddd;
+  border-radius: 9px;
+  margin: 6px 0;
+  font: inherit;
+}
+.add-model input[type="checkbox"] {
+  display: inline;
+  width: auto;
+}
+.add-model fieldset div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.add-model fieldset button {
+  border: 1px solid #ddd;
+  width: auto;
+}
+.add-model fieldset button:first-child {
+  margin-right: auto;
+}
+.add-model .primary {
+  background: #141414;
+  color: white;
+}
+@media (max-width: 760px) {
+  #root .bar .pick-trigger span {
+    max-width: 24vw;
+  }
+  #root .wrap footer > button {
+    font-size: 12px;
+  }
+}
+#root .bar > .pick-trigger:first-child {
+  margin-left: 0;
+}
+#root .bar > .pick-trigger[aria-expanded="true"],
+#root .picker button:has(> svg:last-child:not(:first-child)) {
+  background: #f4f4f4;
+  border-radius: 12px;
+}
+#root .bar #send:disabled {
+  background: #cdcdcd;
+  opacity: 1;
+}
+#root .picker button:disabled {
+  opacity: 1;
+}
+#root .picker.access-picker {
+  width: min(230px, calc(100vw - 16px));
+  border-radius: 16px;
+}
+.access-info {
+  font-size: 13px;
+  color: #777;
+  line-height: 1.7;
+  padding: 6px 9px;
+}
+#root .access-picker button[role="switch"] {
+  justify-content: space-between;
+  background: #f5f5f5;
+}
+.access-picker i {
+  display: flex;
+  align-items: center;
+  width: 30px;
+  height: 18px;
+  padding: 2px;
+  background: #ddd;
+  border-radius: 18px;
+}
+.access-picker i:after {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #0002;
+}
+.access-picker [aria-checked="true"] i {
+  background: #00b994;
+  justify-content: flex-end;
+}
+#root .group-picker p {
+  text-align: center;
+  padding: 14px;
+  color: #999;
+}
+.new-group label {
+  white-space: nowrap;
+}
+.new-group div {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0;
+}
+.new-group [role="alert"] {
+  color: #b44331;
+  font-size: 13px;
+}
+#root .new-group button {
+  justify-content: center;
+}
+#root .new-group button[type="submit"]:enabled {
+  background: #116d5f;
+  color: white;
+}

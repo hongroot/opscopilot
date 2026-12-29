@@ -1,0 +1,19 @@
+{
+  "alerts":[
+    {"name":"HighLatency","severity":"critical","service":"checkout","detail":"P99 结账耗时超过 2 秒，持续 8 分钟","trace":"trace-482"},
+    {"name":"PoolWaiting","severity":"warning","service":"orders-db","detail":"数据库连接池排队","trace":"trace-482"},
+    {"name":"PodRestart","severity":"warning","service":"worker","detail":"容器出现 OOMKilled","trace":"trace-531"}
+  ],
+  "logs":[
+    {"at":"09:15:04","service":"checkout","trace":"trace-482","message":"ERROR timeout waiting for orders-db"},
+    {"at":"09:15:03","service":"orders-db","trace":"trace-482","message":"Lock wait timeout · 模拟订单写入阻塞"},
+    {"at":"09:15:00","service":"worker","trace":"trace-531","message":"OOMKilled · 模拟容器重启"},
+    {"at":"09:15:07","service":"catalog","trace":"trace-007","message":"INFO ready"}
+  ],
+  "spans":[
+    {"trace":"trace-482","service":"gateway","ms":2460},
+    {"trace":"trace-482","parent":"gateway","service":"checkout","ms":2320,"error":true},
+    {"trace":"trace-482","parent":"checkout","service":"orders-db","ms":2120,"error":true},
+    {"trace":"trace-007","service":"catalog","ms":12}
+  ]
+}

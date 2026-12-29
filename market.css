@@ -1,0 +1,422 @@
+main.market {
+  display: block;
+  padding: 24px clamp(16px, 2vw, 42px) 60px;
+  background: #fff;
+  color: #17191c;
+}
+.closed main.market {
+  padding-top: 54px;
+}
+.market button {
+  color: #686b70;
+  font-size: 14px;
+  gap: 6px;
+}
+.market [aria-pressed="true"] {
+  color: #151515;
+  font-weight: 650;
+}
+.market-top,
+.market-tools,
+.market-tools > div,
+.market-filters,
+.market-top label,
+.summon > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.market-top > button:not(.mine),
+.market-tools > button {
+  font-size: 17px;
+  padding: 6px 8px;
+}
+.market-top label {
+  margin-left: auto;
+  padding: 6px 10px;
+  color: #999;
+}
+.market-top input {
+  margin: 0;
+  padding: 0;
+  width: 155px;
+  border: 0;
+  font-size: 14px;
+  outline-offset: 3px;
+}
+.market-top label,
+.market .mine {
+  border: 1px solid #ddd;
+  border-radius: 9px;
+}
+.market-top .mine[aria-pressed="true"] {
+  background: #e2f3ef;
+}
+.market-banners,
+.market-cards {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 20px 0 28px;
+}
+.market-banners > div,
+.market-cards article {
+  border: 1px solid #ebebec;
+  border-radius: 17px;
+  overflow: hidden;
+  box-shadow: 0 3px 14px #27333c06;
+  padding-bottom: 10px;
+}
+.market-banners button {
+  width: 100%;
+  padding: 7px 16px;
+  overflow: hidden;
+}
+.market-banners button:first-child {
+  height: 84px;
+  margin-bottom: 10px;
+  border-radius: 0;
+  position: relative;
+  align-items: end;
+  padding-bottom: 14px;
+  isolation: isolate;
+}
+.market-banners strong {
+  font-size: 17px;
+  color: #191b20;
+}
+.market-banners button:first-child svg {
+  position: absolute;
+  right: 6%;
+  width: 33%;
+  height: 80%;
+  top: 10%;
+  stroke-width: 1.35;
+  opacity: 0.68;
+  transform: rotate(-10deg);
+  z-index: -1;
+}
+.market-banners button:first-child:before {
+  content: "";
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  border: 16px solid #ffffff45;
+  right: -16px;
+  top: -26px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 12px #ffffff25;
+  z-index: -2;
+}
+.market-tools > div {
+  margin-left: auto;
+  background: #f3f3f4;
+  padding: 3px;
+  border-radius: 9px;
+  gap: 0;
+}
+.market-tools > div button {
+  padding: 5px 12px;
+}
+.market-tools > div [aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 3px #0001;
+}
+.market-filters {
+  margin: 14px 0;
+  flex-wrap: wrap;
+}
+.market-filters [aria-pressed="true"] {
+  background: #f3f3f4;
+}
+.market-filters button:last-child {
+  margin-left: auto;
+  color: #107363;
+}
+.market-cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 12px;
+}
+.market-cards article {
+  position: relative;
+  padding: 0;
+  margin: 0;
+  line-height: 1.5;
+}
+.market .favorite {
+  position: absolute;
+  right: 9px;
+  top: 15px;
+  color: #999;
+  z-index: 1;
+}
+.market .summon {
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  text-align: left;
+  padding: 18px;
+  width: 100%;
+  height: 100%;
+  white-space: normal;
+  gap: 10px;
+}
+.market .summon:hover {
+  background: #f8faf9;
+}
+.summon > div {
+  flex-wrap: wrap;
+}
+.summon > div:first-child {
+  padding-right: 25px;
+  gap: 12px;
+  color: #18191c;
+  font-size: 16px;
+}
+.summon svg {
+  width: 42px;
+  height: 42px;
+  padding: 9px;
+  border-radius: 14px;
+}
+.summon p {
+  margin: 0;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.summon span {
+  font-size: 12px;
+  padding: 3px 7px;
+  background: #f5f5f6;
+  border-radius: 5px;
+  color: #76787a;
+}
+.market .summon footer {
+  margin: auto 0 0;
+  padding: 4px 0 0;
+  font-size: 13px;
+  justify-content: space-between;
+  color: #85888b;
+  background: none;
+}
+.summon b {
+  color: #116d5f;
+}
+.market .hub {
+  max-width: 760px;
+  margin: 28px auto;
+}
+.market .hub button {
+  width: 100%;
+}
+.skill-list button {
+  display: inline-flex;
+  border: 1px solid #eee;
+  margin: 4px;
+}
+@media (max-width: 1230px) {
+  .market-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .market-banners {
+    display: flex;
+    overflow-x: auto;
+  }
+  .market-banners > div {
+    flex: 0 0 228px;
+  }
+}
+@media (max-width: 980px) {
+  .market-top {
+    flex-wrap: wrap;
+  }
+  .market-top label {
+    order: 5;
+    width: 100%;
+    margin-top: 8px;
+  }
+  .market-top input {
+    width: 100%;
+  }
+  .market .mine {
+    margin-left: auto;
+  }
+}
+@media (max-width: 760px) {
+  #root main.market {
+    padding: 52px 12px;
+  }
+  .market-cards {
+    grid-template-columns: 1fr;
+  }
+  .market-top > button:not(.mine),
+  .market-tools > button,
+  .market .mine,
+  .market-tools > div button {
+    padding: 5px;
+    font-size: 14px;
+  }
+  .market-top {
+    gap: 2px;
+  }
+  .market-filters {
+    gap: 0;
+  }
+  .market-filters button {
+    padding: 6px;
+  }
+}
+.market-banners {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  padding-bottom: 10px;
+}
+.market-banners > div {
+  flex: 0 0 max(232px, calc((100% - 48px) / 4));
+  scroll-snap-align: start;
+}
+.market .configure {
+  position: absolute;
+  right: 38px;
+  top: 15px;
+  color: #888;
+  z-index: 1;
+}
+.market .summon > div:first-child {
+  padding-right: 55px;
+}
+.market-top {
+  flex-wrap: wrap;
+}
+.market .expert-editor label {
+  display: block;
+  margin: 10px 0;
+}
+.expert-editor input[type="checkbox"] {
+  width: auto;
+  margin-right: 8px;
+}
+.expert-editor select,
+.expert-editor textarea,
+.dispatch textarea {
+  display: block;
+  width: 100%;
+  padding: 9px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  margin-top: 6px;
+}
+.market .expert-editor .primary,
+.market .dispatch .primary {
+  color: white;
+  background: #106d60;
+  margin: 14px 0;
+}
+.dispatch {
+  max-width: 850px;
+  margin: 32px auto;
+}
+.dispatch p,
+.expert-editor p {
+  line-height: 1.65;
+  color: #667582;
+}
+.dispatch textarea {
+  height: 90px;
+  font: inherit;
+}
+.dispatch > button {
+  display: flex;
+  flex-wrap: wrap;
+  white-space: normal;
+  text-align: left;
+  width: 100%;
+  padding: 14px;
+  border-bottom: 1px solid #eee;
+}
+.dispatch small {
+  font-size: 13px;
+}
+.review-choice,
+.eval section {
+  border: 1px solid #e4e8e7;
+  border-radius: 14px;
+  padding: 16px;
+  margin: 18px 0;
+}
+.review-choice summary,
+.eval summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.eval {
+  max-width: 1050px;
+  margin: 30px auto;
+}
+.eval p {
+  color: #606c78;
+  line-height: 1.65;
+}
+.eval form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.eval form input {
+  flex: 1;
+  min-width: 170px;
+}
+.eval select,
+.eval input {
+  border: 1px solid #dde4e3;
+  border-radius: 9px;
+  padding: 9px;
+  margin: 0;
+  max-width: 100%;
+  font: inherit;
+}
+.eval form button:last-child,
+.eval [role="status"] {
+  background: #12695c;
+  color: white;
+}
+.eval [role="status"] {
+  background: #e7f6f0;
+  color: #12695c;
+  padding: 12px;
+  margin: 10px 0;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.eval-table {
+  overflow: auto;
+}
+.eval table {
+  width: 100%;
+  min-width: 600px;
+  text-align: left;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.eval th,
+.eval td {
+  padding: 10px;
+  border-bottom: 1px solid #eee;
+  overflow-wrap: anywhere;
+}
+.eval section > input,
+.eval section > select {
+  display: block;
+  margin: 12px 0;
+  width: 100%;
+}
+.eval pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

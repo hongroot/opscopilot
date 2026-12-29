@@ -1,0 +1,5 @@
+{"weights":{"交易":3,"增长":2,"基础设施":1},"rows":[
+ {"month":"2026-01","cloud":"阿里云","team":"交易","resource":"ACK 计算","currency":"CNY","amount":"6824.42"},
+ {"month":"2026-01","cloud":"腾讯云","team":"增长","resource":"CDB","currency":"CNY","amount":"3215.76"},
+ {"month":"2026-01","cloud":"本地 IDC","team":"共享","resource":"网络出口","currency":"CNY","amount":"1850.07"},
+ {"month":"2026-01","cloud":"AWS","team":"共享","resource":"S3","currency":"USD","amount":"456.99"}]}

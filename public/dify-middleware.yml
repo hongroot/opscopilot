@@ -1,0 +1,245 @@
+app:
+  name: opscopilot 中间件申请
+  mode: workflow
+  description: 调用企业资源网关，必须先配置鉴权和实际地址
+  icon: 🧩
+  icon_background: '#D5F5F1'
+  use_icon_as_answer_icon: false
+kind: app
+version: 0.3.0
+dependencies: []
+workflow:
+  environment_variables: []
+  conversation_variables: []
+  features:
+    file_upload:
+      enabled: false
+    sensitive_word_avoidance:
+      enabled: false
+  graph:
+    nodes:
+    - id: '1001'
+      type: custom
+      position:
+        x: 50
+        y: 200
+      positionAbsolute:
+        x: 50
+        y: 200
+      height: 96
+      width: 246
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: start
+        title: 中间件申请
+        desc: ''
+        selected: false
+        variables:
+        - variable: component
+          label: component
+          type: text-input
+          required: true
+          max_length: 64
+          options: []
+        - variable: instance
+          label: instance
+          type: text-input
+          required: true
+          max_length: 64
+          options: []
+        - variable: namespace
+          label: namespace
+          type: text-input
+          required: true
+          max_length: 64
+          options: []
+        - variable: request_id
+          label: request_id
+          type: text-input
+          required: true
+          max_length: 64
+          options: []
+    - id: '1002'
+      type: custom
+      position:
+        x: 360
+        y: 200
+      positionAbsolute:
+        x: 360
+        y: 200
+      height: 96
+      width: 246
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: code
+        title: 校验允许的组件和命名空间
+        desc: ''
+        selected: false
+        code_language: python3
+        code: "import json,re\ndef main(component,instance,namespace,request_id):\n\
+          \    if component not in ('mysql','redis','elasticsearch','rocketmq') or\
+          \ namespace not in ('staging',):\n        raise ValueError('component or\
+          \ namespace not allowed')\n    if not re.fullmatch('[a-z][a-z0-9-]{0,40}',instance)\
+          \ or not re.fullmatch('[a-f0-9]{32}',request_id):\n        raise ValueError('invalid\
+          \ request')\n    return {'payload':json.dumps(dict(component=component,instance=instance,namespace=namespace,request_id=request_id))}\n"
+        outputs:
+          payload:
+            type: string
+            children: null
+        variables:
+        - variable: component
+          value_selector:
+          - '1001'
+          - component
+        - variable: instance
+          value_selector:
+          - '1001'
+          - instance
+        - variable: namespace
+          value_selector:
+          - '1001'
+          - namespace
+        - variable: request_id
+          value_selector:
+          - '1001'
+          - request_id
+    - id: '1003'
+      type: custom
+      position:
+        x: 670
+        y: 200
+      positionAbsolute:
+        x: 670
+        y: 200
+      height: 96
+      width: 246
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: http-request
+        title: 申请创建 · 需接入企业资源网关
+        desc: ''
+        selected: false
+        method: post
+        url: https://provision.example.invalid/v1/middleware
+        headers: 'Content-Type:application/json
+
+          Idempotency-Key:{{#1001.request_id#}}'
+        authorization:
+          type: no-auth
+          config: null
+        params: ''
+        body:
+          type: raw-text
+          data:
+          - id: payload
+            key: ''
+            type: text
+            value: '{{#1002.payload#}}'
+        timeout:
+          connect: 5
+          read: 30
+          write: 10
+        retry_config:
+          retry_enabled: false
+          max_retries: 0
+          retry_interval: 1000
+        ssl_verify: true
+    - id: '1004'
+      type: custom
+      position:
+        x: 980
+        y: 200
+      positionAbsolute:
+        x: 980
+        y: 200
+      height: 96
+      width: 246
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: code
+        title: 核验网关响应
+        desc: ''
+        selected: false
+        code_language: python3
+        code: "def main(status):\n    if status not in (200,201,202):\n        raise\
+          \ ValueError('gateway rejected request')\n    return {'result':'accepted'}\n"
+        outputs:
+          result:
+            type: string
+            children: null
+        variables:
+        - variable: status
+          value_selector:
+          - '1003'
+          - status_code
+    - id: '1005'
+      type: custom
+      position:
+        x: 1290
+        y: 200
+      positionAbsolute:
+        x: 1290
+        y: 200
+      height: 96
+      width: 246
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: end
+        title: 返回受理状态
+        desc: ''
+        selected: false
+        outputs:
+        - variable: result
+          value_selector:
+          - '1004'
+          - result
+    edges:
+    - id: 1001-1002
+      source: '1001'
+      target: '1002'
+      sourceHandle: source
+      targetHandle: target
+      type: custom
+      data:
+        isInIteration: false
+        sourceType: start
+        targetType: code
+    - id: 1002-1003
+      source: '1002'
+      target: '1003'
+      sourceHandle: source
+      targetHandle: target
+      type: custom
+      data:
+        isInIteration: false
+        sourceType: code
+        targetType: http-request
+    - id: 1003-1004
+      source: '1003'
+      target: '1004'
+      sourceHandle: source
+      targetHandle: target
+      type: custom
+      data:
+        isInIteration: false
+        sourceType: http-request
+        targetType: code
+    - id: 1004-1005
+      source: '1004'
+      target: '1005'
+      sourceHandle: source
+      targetHandle: target
+      type: custom
+      data:
+        isInIteration: false
+        sourceType: code
+        targetType: end
+    viewport:
+      x: 0
+      y: 0
+      zoom: 0.75

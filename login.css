@@ -1,0 +1,269 @@
+.login-shell {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 20px;
+  color: #102929;
+  background: white;
+}
+.landscape {
+  position: relative;
+  border-radius: 28px;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 73% 61%, #fff8d7 2%, transparent 39%),
+    linear-gradient(152deg, #e0f6f0, #b9e9e2 38%, #edf6e3 75%);
+  padding: clamp(28px, 4vw, 64px);
+}
+.landscape > svg {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 70%;
+  z-index: -1;
+}
+.sun {
+  position: absolute;
+  bottom: 40%;
+  left: 68%;
+  width: 17%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fffde8;
+  box-shadow: 0 0 64px #fff9c6;
+  z-index: -2;
+}
+.login-logo,
+.login-field,
+.login-remember,
+.login-note,
+.account-dock button,
+#account-menu > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.login-logo {
+  font: bold 24px Arial;
+  letter-spacing: -1px;
+}
+.login-logo svg {
+  background: linear-gradient(135deg, #19baa0, #00675d);
+  color: white;
+  border-radius: 12px;
+  padding: 7px;
+  width: 40px;
+  height: 40px;
+}
+.login-slogan {
+  margin-top: clamp(40px, 10vh, 120px);
+  color: #093e40;
+}
+.login-slogan div,
+.land-caption {
+  font: 600 11px Arial;
+  letter-spacing: 2.4px;
+  color: #36776f;
+}
+.login-slogan h2 {
+  font-size: clamp(36px, 4vw, 74px);
+  line-height: 1.27;
+  margin: 22px 0 16px;
+  letter-spacing: -1px;
+}
+.login-slogan p {
+  font-size: clamp(14px, 1.12vw, 19px);
+  color: #315e5b;
+}
+.land-caption {
+  position: absolute;
+  bottom: 36px;
+  color: white;
+  opacity: 0.9;
+}
+.login-side {
+  display: grid;
+  place-items: center;
+  padding: 40px;
+}
+.login-form {
+  width: min(390px, 100%);
+  font-size: 14px;
+}
+.login-form .login-logo {
+  display: none;
+}
+.login-form h1 {
+  font-size: 34px;
+  margin: 0 0 32px;
+  letter-spacing: -1px;
+}
+.login-form p {
+  font-size: 15px;
+  margin: 0 0 38px;
+  color: #667775;
+}
+.login-form label {
+  font-weight: 550;
+}
+.login-field {
+  border: 1px solid #dbe3e1;
+  border-radius: 13px;
+  height: 52px;
+  padding: 0 15px;
+  margin: 9px 0 22px;
+  color: #82928f;
+  background: white;
+}
+.login-field:focus-within {
+  border-color: #10927f;
+  box-shadow: 0 0 0 3px #10927f16;
+}
+.login-field input {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  margin: 0;
+  color: #122c2b;
+  font-size: 15px;
+}
+.login-field svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+.login-field button {
+  padding: 6px;
+}
+.login-form .login-remember {
+  font-weight: 400;
+  color: #576a69;
+  gap: 8px;
+  cursor: pointer;
+}
+.login-remember input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #087f70;
+}
+.login-submit {
+  width: 100%;
+  font-size: 16px;
+  font-weight: 600;
+  justify-content: center;
+  height: 52px;
+  color: white;
+  background: #087568;
+  border-radius: 13px;
+  margin: 24px 0;
+  box-shadow: 0 7px 18px #065b5020;
+}
+.login-submit:hover {
+  background: #075c53;
+}
+.login-note {
+  justify-content: center;
+  color: #758481;
+  gap: 6px;
+  font-size: 13px;
+}
+.login-note svg {
+  width: 16px;
+}
+.login-form [role="alert"] {
+  color: #bb4531;
+  margin-top: 14px;
+}
+#root aside {
+  display: flex;
+  flex-direction: column;
+}
+#root .closed aside {
+  display: none;
+}
+#root aside > * {
+  flex-shrink: 0;
+}
+.account-dock {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  background: #f7f7f7;
+  padding-top: 9px;
+  border-top: 1px solid #e7e7e7;
+  z-index: 3;
+}
+.account-dock button {
+  width: 100%;
+  padding: 9px;
+  white-space: normal;
+  text-align: left;
+}
+.account-icon {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  background: linear-gradient(145deg, #10bfa3, #067367);
+  color: white;
+  font-weight: bold;
+  flex: none;
+}
+.account-dock button svg:last-child {
+  margin-left: auto;
+  color: #888;
+}
+#account-menu {
+  position: fixed;
+  inset: auto auto 80px 12px;
+  width: min(300px, 92vw);
+  background: white;
+  border: 1px solid #e9eeed;
+  border-radius: 18px;
+  padding: 9px;
+  box-shadow: 0 12px 48px #132b2921;
+}
+#account-menu > div {
+  padding: 10px 10px 18px;
+  border-bottom: 1px solid #eee;
+  margin-bottom: 6px;
+}
+#account-menu small {
+  display: block;
+  margin-top: 3px;
+}
+#account-menu button:last-child {
+  border-top: 1px solid #eee;
+  margin-top: 6px;
+  border-radius: 0;
+}
+@media (max-width: 800px) {
+  .login-shell {
+    display: block;
+    padding: 0;
+    background: linear-gradient(150deg, #def6ed, white 50%);
+  }
+  .landscape {
+    display: none;
+  }
+  .login-side {
+    padding: 36px 26px;
+    min-height: 100dvh;
+  }
+  .login-form .login-logo {
+    display: flex;
+    margin-bottom: 50px;
+  }
+  .login-form h1 {
+    font-size: 29px;
+  }
+  .login-form p {
+    margin-bottom: 28px;
+  }
+}

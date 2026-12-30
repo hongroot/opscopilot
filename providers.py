@@ -105,6 +105,7 @@ def clean(p):
 
 def install(app):
     global active
+    vault.ensure_local_key()
     if saved := vault.load().get("profile"):
         active = clean(Profile(**saved))
         engine.models.update({"快速": active.fast, "深度": active.deep})
@@ -146,15 +147,13 @@ def install(app):
     async def save(p: Profile):
         global active
         clean(p)
-        if p.persist:
-            if not os.getenv("OPS_MASTER_KEY"):
-                raise HTTPException(400, "需先配置 OPS_MASTER_KEY")
-            vault.save(
-                "profile",
-                dict(**p.model_dump(exclude={"key"}), key=p.key.get_secret_value()),
-            )
-        elif vault.location().exists():
-            vault.save("profile", None)
+        # 本地单用户工作台：主模型配置始终加密持久化到 data/credentials.enc，
+        # 主密钥由 vault 在 DATA_DIR 自动管理（.master.key，0600），重启不丢。
+        # persist 标志仅保留兼容；不再要求手工配置 OPS_MASTER_KEY。
+        vault.save(
+            "profile",
+            dict(**p.model_dump(exclude={"key"}), key=p.key.get_secret_value()),
+        )
         active = p
         engine.models.update({"快速": active.fast, "深度": active.deep})
         return info()
@@ -211,8 +210,7 @@ def install_catalog(app):
         saved = {k: dict(**p.model_dump(exclude={"key"}), key=p.key.get_secret_value())
                  for k,p in updated.items() if p.persist}
         if saved or any(x.persist for x in custom.values()):
-            if not os.getenv("OPS_MASTER_KEY"):
-                raise HTTPException(400, "加密保存需要 OPS_MASTER_KEY")
+            vault.ensure_local_key()
             vault.save("chat_models", saved or None)
         custom.clear()
         custom.update(updated)

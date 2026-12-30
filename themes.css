@@ -1,0 +1,156 @@
+/* ============================================================
+   全局配色主题：只切换强调色/主按钮色，不改变布局与中性色。
+   通过 <html data-theme="id"> 生效；:root 即默认「青绿」。
+   ============================================================ */
+:root {
+  --brand: #0a8a6b;
+  --brand-hover: #087a5f;
+  --brand-deep: #0a6e55;
+  --brand-rgb: 10, 138, 107;
+  --brand-ink: #1e3734;
+  --brand-ink-hover: #274742;
+}
+
+[data-theme="indigo"] {
+  --brand: #3b5bdb;
+  --brand-hover: #304cc0;
+  --brand-deep: #2b43a8;
+  --brand-rgb: 59, 91, 219;
+  --brand-ink: #22305f;
+  --brand-ink-hover: #2d3f78;
+}
+[data-theme="ocean"] {
+  --brand: #0284c7;
+  --brand-hover: #0369a1;
+  --brand-deep: #075985;
+  --brand-rgb: 2, 132, 199;
+  --brand-ink: #12314a;
+  --brand-ink-hover: #1a4160;
+}
+[data-theme="violet"] {
+  --brand: #7c3aed;
+  --brand-hover: #6d28d9;
+  --brand-deep: #5b21b6;
+  --brand-rgb: 124, 58, 237;
+  --brand-ink: #33245c;
+  --brand-ink-hover: #423074;
+}
+[data-theme="orange"] {
+  --brand: #c2410c;
+  --brand-hover: #9a3412;
+  --brand-deep: #7c2d12;
+  --brand-rgb: 194, 65, 12;
+  --brand-ink: #3f2513;
+  --brand-ink-hover: #52301a;
+}
+[data-theme="slate"] {
+  --brand: #475569;
+  --brand-hover: #334155;
+  --brand-deep: #1e293b;
+  --brand-rgb: 71, 85, 105;
+  --brand-ink: #22303f;
+  --brand-ink-hover: #2d3e50;
+}
+[data-theme="rose"] {
+  --brand: #be185d;
+  --brand-hover: #9d174d;
+  --brand-deep: #831843;
+  --brand-rgb: 190, 24, 93;
+  --brand-ink: #431c31;
+  --brand-ink-hover: #57243f;
+}
+
+/* ---------- 主题选择卡片 ---------- */
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 14px;
+  margin-top: 6px;
+}
+.theme-card {
+  border: 1.5px solid #e6e9e7;
+  border-radius: 16px;
+  background: #fff;
+  padding: 12px;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  transition: border-color 0.16s, box-shadow 0.16s, transform 0.16s;
+}
+.theme-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(16, 24, 20, 0.08);
+  border-color: color-mix(in srgb, var(--tc) 45%, #e6e9e7);
+}
+.theme-card.active {
+  border-color: var(--tc);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tc) 18%, transparent);
+}
+.theme-preview {
+  height: 74px;
+  border-radius: 11px;
+  background: #f4f6f5;
+  padding: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+}
+.theme-preview .tp-bar {
+  height: 7px;
+  width: 46%;
+  border-radius: 4px;
+  background: var(--tc);
+}
+.theme-preview .tp-line {
+  height: 6px;
+  border-radius: 3px;
+  background: #dfe4e1;
+}
+.theme-preview .tp-line.short {
+  width: 62%;
+}
+.theme-preview .tp-btn {
+  margin-top: auto;
+  align-self: flex-start;
+  height: 18px;
+  width: 52px;
+  border-radius: 6px;
+  background: var(--ti);
+}
+.theme-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #1f2422;
+}
+.theme-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--tc);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+.theme-check {
+  margin-left: auto;
+  color: var(--tc);
+  display: none;
+}
+.theme-card.active .theme-check {
+  display: inline-flex;
+}
+.theme-note {
+  color: #8a8f8d;
+  font-size: 12.5px;
+  margin: 10px 2px 0;
+}
+@media (max-width: 560px) {
+  .theme-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

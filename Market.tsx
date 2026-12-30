@@ -1,8 +1,6 @@
-import Evaluation from "./Evaluation";
-import { ClipboardCheck } from "lucide-react";
 import teams from "./teams.json";
-import { ExpertSettings, Router } from "./ExpertSettings";
-import { Settings, Waypoints } from "lucide-react";
+import { ExpertSettings } from "./ExpertSettings";
+import { Settings } from "lucide-react";
 import React, { useState } from "react";
 import {
   Bot,
@@ -104,7 +102,7 @@ export default function Market({
   return (
     <main className="market">
       <div className="market-top">
-        {[Bot, Hammer, Link, Waypoints, ClipboardCheck].map((I, i) => (
+        {[Bot, Hammer, Link].map((I, i) => (
           <button
             key={i}
             aria-pressed={tab === i}
@@ -114,7 +112,7 @@ export default function Market({
             }}
           >
             <I />
-            {["专家", "技能", "连接器", "智能调度", "专家评测"][i]}
+            {["专家", "技能", "连接器"][i]}
           </button>
         ))}
         {tab < 2 && (
@@ -149,11 +147,7 @@ export default function Market({
           {...{ project, name: edit, db, groups, tasks, close: () => Edit("") }}
         />
       )}
-      {tab === 4 ? (
-        <Evaluation {...{ api, project, tasks }} />
-      ) : tab === 3 ? (
-        <Router {...{ api, ask, busy }} />
-      ) : tab === 2 ? (
+      {tab === 2 ? (
         <Hub api={api} project={project} />
       ) : tab === 1 ? (
         <div className="skill-list">

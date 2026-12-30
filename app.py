@@ -2,6 +2,8 @@ import identity
 import dispatch as routing
 import ops, conversations
 import providers, review
+import notify_store, notify_channels
+import datasource_store, datasource_check
 from retrieval import search
 import httpx
 import asyncio, json, os, sqlite3, time, uuid, re, datetime, logging
@@ -363,6 +365,26 @@ async def work(r, emit, scheduled=False):
                     + "\n\n当前无相关项目资料。请导入数据或连接模型进行分析。"
                     + ("\n\n" + result if "已保存任务" not in result else "")
                 )
+            wants_live_ops = bool(specialist or (r.skill or "").strip()) or bool(
+                re.search(
+                    r"k8s|kubernetes|集群|巡检|慢查询|中间件|redis|mysql|rocketmq|"
+                    r"elasticsearch|日志异常|副本|pod|deployment|主机|告警",
+                    r.prompt,
+                    re.I,
+                )
+            )
+            if wants_live_ops and not context and not summary:
+                result = (
+                    "> ⚠️ **当前为本地模式：未使用大模型，也不会调用 Kubernetes 等连接器**，"
+                    "所以上面只是通用分析框架，不是对真实集群/系统的检查结果。\n\n"
+                    "要让专家读取实时数据并给出结论：\n"
+                    "1. 点击输入框右下角的「本地」，切换到已配置的大模型（如 DeepSeek）；\n"
+                    "2. 服务端配置 KUBE_API / KUBE_TOKEN / KUBE_NAMESPACE 后重启，"
+                    "并在「专家·技能·连接器 → 内置与自定义工具」中确认 Kubernetes 工具为已启用；\n"
+                    "3. 默认「只读」权限即可自动执行 kube_list 等只读查询；"
+                    "扩缩容、重启等写操作才需要开启「完全访问」并逐次确认。\n\n"
+                    + result
+                )
             for part in result.split("\n"):
                 event("text", part + "\n")
                 await asyncio.sleep(0)
@@ -426,20 +448,96 @@ async def work(r, emit, scheduled=False):
         event("done", key)
 
 
+WEEK_CN = "一二三四五六日"  # 下标 0..6 对应周一..周日，与 Python weekday() 一致
+SCHEDULE_PERIODS = ("每天", "工作日", "每周", "每月")
+
+
+def normalize_schedule(spec: dict) -> dict:
+    """归一化定时规则，兼容旧字段 period/day/at。"""
+    period = spec.get("period") or "每天"
+    if period not in SCHEDULE_PERIODS:
+        period = "每天"
+    at = str(spec.get("at") or "09:00").strip()
+    try:
+        hh, mm = at.split(":")
+        h, m = int(hh), int(mm)
+        if not (0 <= h <= 23 and 0 <= m <= 59):
+            raise ValueError
+    except Exception:
+        raise ValueError("时间格式应为 HH:MM")
+    # 每周：优先 weekdays 列表，回退旧的单个 day
+    weekdays = spec.get("weekdays")
+    if isinstance(weekdays, (list, tuple)) and weekdays:
+        weekdays = sorted({int(x) % 7 for x in weekdays})
+    else:
+        d = int(spec.get("day") if spec.get("day") is not None else 0)
+        weekdays = [d % 7] if period == "每周" else []
+    if period == "每周" and not weekdays:
+        weekdays = [0]
+    day = max(1, min(28, int(spec.get("day") or 1)))
+    end_raw = str(spec.get("end") or "").strip()
+    end = None
+    if end_raw:
+        try:
+            end = datetime.date.fromisoformat(end_raw)
+        except Exception:
+            raise ValueError("有效期日期格式应为 YYYY-MM-DD")
+    return {
+        "period": period,
+        "at": f"{h:02d}:{m:02d}",
+        "weekdays": weekdays,
+        "day": day,
+        "end": end.isoformat() if end else None,
+    }
+
+
+def schedule_matches(sp: dict, d: datetime.date) -> bool:
+    if sp["period"] == "每天":
+        return True
+    if sp["period"] == "工作日":
+        return d.weekday() < 5
+    if sp["period"] == "每周":
+        return d.weekday() in sp["weekdays"]
+    if sp["period"] == "每月":
+        return d.day == sp["day"]
+    return True
+
+
+def schedule_text(s) -> str:
+    """生成人类可读的调度描述。"""
+    try:
+        sp = normalize_schedule(s)
+    except Exception:
+        return f"{s.get('period', '每天')} {s.get('at', '')}"
+    p = sp["period"]
+    if p == "每天":
+        head = "每天"
+    elif p == "工作日":
+        head = "工作日（周一至周五）"
+    elif p == "每周":
+        head = "每周" + "、".join("周" + WEEK_CN[i] for i in sp["weekdays"])
+    else:
+        head = f"每月 {sp['day']} 日"
+    tail = f" · {sp['at']}"
+    tail += f" · 至 {sp['end']}" if sp["end"] else " · 长期有效"
+    return head + tail
+
+
 def next_time(spec):
+    """返回下一次执行的 epoch 秒；已过有效期返回 None。"""
+    sp = normalize_schedule(spec)
     now = datetime.datetime.now()
-    h, m = map(int, spec["at"].split(":"))
-    dt = now.replace(hour=h, minute=m, second=0, microsecond=0)
-    if dt <= now:
-        dt += datetime.timedelta(days=1)
-    if spec["period"] == "每周":
-        dt += datetime.timedelta(days=(int(spec["day"]) - dt.weekday()) % 7)
-    if spec["period"] == "每月":
-        day = max(1, min(28, int(spec["day"])))
-        if dt.day > day:
-            dt = dt.replace(day=28) + datetime.timedelta(days=5)
-        dt = dt.replace(day=day)
-    return dt.timestamp()
+    h, m = map(int, sp["at"].split(":"))
+    end_date = datetime.date.fromisoformat(sp["end"]) if sp["end"] else None
+    d = now.date()
+    for _ in range(400):  # 覆盖任意周/月规则与最长有效期
+        cand = datetime.datetime.combine(d, datetime.time(h, m))
+        if cand > now and schedule_matches(sp, d):
+            if end_date and cand.date() > end_date:
+                return None
+            return cand.timestamp()
+        d += datetime.timedelta(days=1)
+    return None
 
 
 async def dispatch(s):
@@ -452,35 +550,18 @@ async def dispatch(s):
                 put(live)
 
         await work(Run(**s["run"]), notify, True)
-        if s.get("push") and os.getenv("REPORT_WEBHOOK"):
+        if s.get("push"):
             live = get(s["id"])
             reply = get(live["last"], "thread")["messages"][-1]["content"]
-            try:
-                async with httpx.AsyncClient(timeout=15) as c:
-                    url = os.environ["REPORT_WEBHOOK"]
-                    if not url.startswith("https://"):
-                        raise ValueError("需 HTTPS")
-                    payload = {"text": reply, "title": s["run"]["prompt"]}
-                    if url.startswith("https://open.feishu.cn/"):
-                        payload = {
-                            "msg_type": "text",
-                            "content": {"text": reply[:3500]},
-                        }
-                    if url.startswith("https://qyapi.weixin.qq.com/"):
-                        payload = {"msgtype": "text", "text": {"content": reply[:600]}}
-                    response = await c.post(url, json=payload)
-                    response.raise_for_status()
-                    if "json" in response.headers.get("content-type", ""):
-                        obj = response.json()
-                        if obj.get("code", obj.get("errcode", 0)) != 0:
-                            raise ValueError()
-                    result = "推送已提交"
-            except Exception:
-                result = "推送失败"
-            if any(x["id"] == s["id"] for x in items("schedule")):
-                live = get(s["id"])
-                live["delivery"] = result
-                put(live)
+            deliveries = await notify_channels.deliver_report(
+                reply, s.get("name") or s["run"]["prompt"][:30]
+            )
+            if deliveries:
+                result = "；".join(f"{name}:{res}" for name, res in deliveries)
+                if any(x["id"] == s["id"] for x in items("schedule")):
+                    live = get(s["id"])
+                    live["delivery"] = result
+                    put(live)
     except Exception:
         logging.warning("定时任务未完成")
 
@@ -488,8 +569,14 @@ async def dispatch(s):
 async def ticker():
     while True:
         for s in items("schedule"):
-            if s["enabled"] and s["next"] <= time.time():
-                s["next"] = next_time(s)
+            nxt = s.get("next")
+            if s.get("enabled") and not s.get("expired") and nxt and nxt <= time.time():
+                new_next = next_time(s)
+                s["next"] = new_next
+                if new_next is None:
+                    # 本次是有效期内最后一次触发，触发后自动到期
+                    s["enabled"] = False
+                    s["expired"] = True
                 put(s)
                 spawn(dispatch(s))
         await asyncio.sleep(5)
@@ -544,6 +631,126 @@ async def guard(req: Request, call_next):
     return response
 
 
+@app.get("/api/notify/channels")
+async def notify_channels_status():
+    return notify_store.status()
+
+
+@app.post("/api/notify/channels/{key}")
+async def notify_channels_save(key: str, data: dict):
+    saved = notify_store.load()
+    if key == notify_store.SMTP_KEY:
+        cfg = {
+            "host": str(data.get("host", "")).strip(),
+            "port": int(data.get("port") or 465),
+            "user": str(data.get("user", "")).strip(),
+            "password": str(data.get("password", "")),
+            "from": str(data.get("from", "")).strip(),
+            "to": str(data.get("to", "")).strip(),
+            "security": data.get("security") if data.get("security") in ("ssl", "starttls") else "ssl",
+        }
+        old = (saved.get(notify_store.SMTP_KEY) or {})
+        if not cfg["password"]:
+            cfg["password"] = old.get("password", "")  # 留空表示不修改
+        if not cfg["host"] or not cfg["user"] or not cfg["from"] or not cfg["to"]:
+            raise HTTPException(400, "请完整填写 SMTP 主机、账号、发件人和收件人")
+        if cfg["security"] == "starttls" and int(data.get("port") or 587) == 465:
+            cfg["port"] = 587
+        try:
+            notify_channels.recipients(cfg)
+        except Exception:
+            raise HTTPException(400, "收件人或发件人邮箱格式不正确（最多 30 个）")
+        notify_store.save(notify_store.SMTP_KEY, cfg)
+    elif key in notify_store.WEBHOOKS:
+        url = str(data.get("url", "")).strip()
+        if not notify_store.valid_webhook(url):
+            raise HTTPException(400, "请填写有效的 HTTPS Webhook 地址（本机调试可用 http://127.0.0.1）")
+        secret = str(data.get("secret", "")).strip()
+        old = (saved.get(key) or {})
+        if not secret:
+            secret = old.get("secret", "")  # 留空表示不修改签名密钥
+        cfg = {"url": url}
+        if secret:
+            cfg["secret"] = secret
+        notify_store.save(key, cfg)
+    else:
+        raise HTTPException(404, "未知通道")
+    return {"ok": True, "status": notify_store.status()}
+
+
+@app.post("/api/notify/channels/{key}/test")
+async def notify_channels_test(key: str):
+    if key == notify_store.SMTP_KEY:
+        result = await notify_channels.mail(
+            "opscopilot 通道测试", "这是一封来自 opscopilot 设置页的测试邮件，收到即说明 SMTP 配置正常。"
+        )
+    elif key in ("DINGTALK_WEBHOOK", "FEISHU_WEBHOOK", "WECOM_WEBHOOK"):
+        result = await notify_channels.post_chat(
+            key, "【opscopilot】通道测试：收到此消息说明配置正常。"
+        )
+    elif key == "REPORT_WEBHOOK":
+        url, _, _ = notify_store.webhook(key)
+        if not url:
+            raise HTTPException(409, "请先保存 Webhook 地址")
+        result = await notify_channels.post_report(
+            url, "【opscopilot】定时任务推送测试：配置正常。", "opscopilot 测试"
+        )
+    else:
+        raise HTTPException(404, "未知通道")
+    return {"result": result}
+
+
+@app.delete("/api/notify/channels/{key}")
+async def notify_channels_delete(key: str):
+    if key != notify_store.SMTP_KEY and key not in notify_store.WEBHOOKS:
+        raise HTTPException(404, "未知通道")
+    notify_store.clear(key)
+    return {"ok": True, "status": notify_store.status()}
+
+
+@app.get("/api/datasources")
+async def datasources_status():
+    return {"status": datasource_store.status(), "contract": datasource_store.SOURCES}
+
+
+@app.post("/api/datasources/{key}")
+async def datasources_save(key: str, data: dict):
+    if key not in datasource_store.SOURCES:
+        raise HTTPException(404, "未知数据源")
+    url = str(data.get("url") or "").strip()
+    if not url or not datasource_store._valid_url(url):
+        raise HTTPException(400, "请填写有效的 https 地址，或本机/内网 http 地址")
+    datasource_store.save(key, data)
+    return {"ok": True, "status": datasource_store.status()}
+
+
+@app.post("/api/datasources/{key}/test")
+async def datasources_test(key: str, data: dict | None = None):
+    if key not in datasource_store.SOURCES:
+        raise HTTPException(404, "未知数据源")
+    draft = data or {}
+    if draft.get("url"):
+        cfg = dict(draft)
+        saved = datasource_store.load().get(key) or {}
+        for f in datasource_store.SOURCES[key]["fields"]:
+            if f.get("secret") and not str(cfg.get(f["key"]) or "").strip():
+                cfg[f["key"]] = saved.get(f["key"], "")
+    else:
+        cfg = datasource_store.get(key)
+    if not cfg or not cfg.get("url"):
+        raise HTTPException(409, "请先填写并保存地址")
+    result = await datasource_check.probe(key, cfg)
+    return result
+
+
+@app.delete("/api/datasources/{key}")
+async def datasources_delete(key: str):
+    if key not in datasource_store.SOURCES:
+        raise HTTPException(404, "未知数据源")
+    datasource_store.clear(key)
+    return {"ok": True, "status": datasource_store.status()}
+
+
 @app.get("/api")
 async def state():
     data = {
@@ -562,7 +769,7 @@ async def state():
     data["file"] = [{k: x[k] for k in ("name", "id", "project")} for x in items("file")]
     return dict(
         **data,
-        push=bool(os.getenv("REPORT_WEBHOOK")),
+        push=notify_store.any_push_channel(),
         models=providers.catalog(),
         chat_sources={k:urlsplit(p.base).hostname for k,p in providers.custom.items()},
         secure_models=bool(os.getenv("OPS_MASTER_KEY")),
@@ -753,24 +960,76 @@ async def confirm(key: str, ok: bool):
         pending[key].set_result(ok)
 
 
+def _schedule_fields(spec: dict) -> dict:
+    sp = normalize_schedule(spec)
+    return {
+        "at": sp["at"],
+        "period": sp["period"],
+        "day": sp["day"],
+        "weekdays": sp["weekdays"],
+        "end": sp["end"],
+        "group": str(spec.get("group") or "默认分组").strip()[:40] or "默认分组",
+    }
+
+
 @app.post("/api/schedule")
 async def schedule(spec: dict):
     try:
+        fields = _schedule_fields(spec)
+        nxt = next_time(fields)
+        if nxt is None:
+            raise HTTPException(400, "有效期内没有可执行的时间，请调整时间或有效期")
         r = Run(**spec["run"])
         get(r.project, "project")
         r.thread = ""
-        r.permission = "仅导出" if r.permission in ("需确认","仅导出") else "只读"
+        # 无人值守任务不允许逐次确认/完全访问，仅保留只读或可导出
+        r.permission = "仅导出" if r.permission == "仅导出" else "只读"
+        prompt = (spec.get("name") or "").strip() or r.prompt[:24]
         return create(
             "schedule",
             project=r.project,
+            name=prompt[:60],
             run=r.model_dump(),
-            at=spec["at"],
-            period=spec["period"],
-            day=spec["day"],
             push=spec.get("push") is True,
             enabled=True,
-            next=next_time(spec),
+            expired=False,
+            next=nxt,
+            **fields,
         )
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(400, "定时参数错误")
+
+
+@app.post("/api/job/{key}")
+async def job_update(key: str, spec: dict):
+    """编辑定时任务的名称、提示词、调度规则、分组、推送与权限。"""
+    s = get(key, "schedule")
+    try:
+        if "run" in spec and isinstance(spec["run"], dict):
+            r = Run(**{**s["run"], **spec["run"]})
+            r.thread = ""
+            r.permission = "仅导出" if r.permission == "仅导出" else "只读"
+            s["run"] = r.model_dump()
+        if spec.get("name") is not None:
+            s["name"] = str(spec["name"]).strip()[:60] or s["run"]["prompt"][:24]
+        if spec.get("push") is not None:
+            s["push"] = bool(spec["push"])
+        fields = _schedule_fields({**s, **spec})
+        s.update(fields)
+        if spec.get("schedule") is True or any(k in spec for k in ("period", "at", "day", "weekdays", "end")):
+            nxt = next_time(s)
+            if nxt is None:
+                raise HTTPException(400, "有效期内没有可执行的时间")
+            s["next"] = nxt
+            s["expired"] = False
+            if s.get("enabled") is False:
+                pass  # 保持暂停态，仅刷新 next
+        put(s)
+        return s
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(400, "定时参数错误")
 
@@ -780,10 +1039,20 @@ async def job(key: str, action: str):
     s = get(key, "schedule")
     if action == "run":
         await dispatch(s)
-    else:
-        s["enabled"] = not s["enabled"]
-        s["next"] = next_time(s)
+        return {"ok": True}
+    if action == "toggle":
+        if s["enabled"]:
+            s["enabled"] = False
+        else:
+            nxt = next_time(s)
+            if nxt is None:
+                raise HTTPException(400, "该任务已过有效期，请编辑并延长有效期后再启用")
+            s["enabled"] = True
+            s["expired"] = False
+            s["next"] = nxt
         put(s)
+        return s
+    raise HTTPException(404, "未知操作")
 
 
 @app.get("/api/tools/{name}")

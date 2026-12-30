@@ -9,8 +9,35 @@ def location():
     return Path(os.getenv("DATA_DIR", "data")) / "credentials.enc"
 
 
+def master_key_path():
+    return Path(os.getenv("DATA_DIR", "data")) / ".master.key"
+
+
+def ensure_local_key():
+    """返回主密钥。优先 OPS_MASTER_KEY 环境变量；否则在 DATA_DIR 生成/读取
+    仅本机可读(0600)的 .master.key，使页面保存的模型密钥重启后仍可解密。"""
+    existing = os.environ.get("OPS_MASTER_KEY", "").strip()
+    if existing:
+        return existing
+    kf = master_key_path()
+    if kf.exists():
+        key = kf.read_text(encoding="utf-8").strip()
+        if key:
+            os.environ["OPS_MASTER_KEY"] = key
+            return key
+    key = Fernet.generate_key().decode()
+    kf.parent.mkdir(parents=True, exist_ok=True)
+    kf.write_text(key, encoding="utf-8")
+    try:
+        os.chmod(kf, 0o600)
+    except OSError:
+        pass
+    os.environ["OPS_MASTER_KEY"] = key
+    return key
+
+
 def cipher():
-    return Fernet(os.environ["OPS_MASTER_KEY"].encode())
+    return Fernet(ensure_local_key().encode())
 
 
 def load():

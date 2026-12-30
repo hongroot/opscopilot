@@ -1,6 +1,6 @@
 import Directory from "./Directory";
 import Topology from "./Topology";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Mail,
   Calculator,
@@ -11,9 +11,16 @@ import {
   Database,
   Globe,
   Network,
+  Activity,
+  Plug,
   Waypoints,
   ChevronRight,
   ArrowLeft,
+  Copy,
+  Check,
+  XCircle,
+  TriangleAlert,
+  CheckCircle2,
 } from "lucide-react";
 const icons = [
   Calculator,
@@ -46,31 +53,181 @@ const fields = {
   action: "操作",
   replicas: "副本数",
 };
+type LogState = "running" | "done" | "error";
+function logLevel(line: string) {
+  if (/\b(ERROR|ERR|FATAL|FAIL(?:ED)?|异常|失败|错误|超时|timeout)\b/i.test(line))
+    return "err";
+  if (/\b(WARN(?:ING)?|警告)\b/i.test(line)) return "warn";
+  if (/\b(SUCCESS|OK|PASS(?:ED)?|成功|通过|完成)\b/i.test(line)) return "ok";
+  return "";
+}
+type Visual = { Icon: any; color: string };
+const builtinVisual: Record<string, Visual> = {
+  summarize_numbers: { Icon: Calculator, color: "#087d70" },
+  python_calc: { Icon: Container, color: "#4665cb" },
+  repository_issues: { Icon: GitBranch, color: "#395dc1" },
+  dingtalk_post: { Icon: Send, color: "#087d70" },
+  email_send: { Icon: Mail, color: "#087d70" },
+  feishu_post: { Icon: MessagesSquare, color: "#087d70" },
+  wecom_post: { Icon: MessagesSquare, color: "#087d70" },
+  database_read: { Icon: Database, color: "#087695" },
+  browser_flow: { Icon: Globe, color: "#2b759e" },
+  kube_list: { Icon: Network, color: "#4665cb" },
+  kube_update: { Icon: Container, color: "#4665cb" },
+};
+function toolVisual(tool?: any): Visual {
+  if (!tool) return { Icon: Plug, color: "#526260" };
+  if (builtinVisual[tool.id]) return builtinVisual[tool.id];
+  const text = String(tool.group || "") + " " + String(tool.name || "");
+  if (/钉钉|飞书|企业微信|邮箱|mail|邮件|通知|消息/i.test(text))
+    return { Icon: MessagesSquare, color: "#087d70" };
+  if (/Kubernetes|K8s|kube|Rancher|Karmada|Helm|Docker|容器|集群|副本/i.test(text))
+    return { Icon: Container, color: "#4665cb" };
+  if (/Jenkins|Jira|禅道|GitLab|GitHub|Argo|Dify|研发|构建|工单|议题/i.test(text))
+    return { Icon: GitBranch, color: "#395dc1" };
+  if (/MySQL|Postgres|Mongo|Redis|SQL|数据库|DBHub|ClickHouse|Oracle|TiDB|Elastic|Kafka|RocketMQ|RabbitMQ|Nacos|ZooKeeper|中间件/i.test(text))
+    return { Icon: Database, color: "#087695" };
+  if (/Prometheus|Grafana|Loki|Tempo|Jaeger|ELK|OpenTelemetry|Alertmanager|监控|链路|日志|可观测|指标/i.test(text))
+    return { Icon: Activity, color: "#bd6024" };
+  if (/AWS|GCP|Google|Azure|华为云|阿里云|腾讯云|火山|云账号|账单|Cloud/i.test(text))
+    return { Icon: Globe, color: "#2b759e" };
+  if (/浏览器|browser|自动化|填写|点击/i.test(text))
+    return { Icon: Globe, color: "#2b759e" };
+  if (tool.link || tool.server) return { Icon: Waypoints, color: "#7150c8" };
+  return { Icon: Plug, color: "#526260" };
+}
+const levelIcon = {
+  err: XCircle,
+  warn: TriangleAlert,
+  ok: CheckCircle2,
+} as const;
+function LogConsole({
+  title,
+  subtitle,
+  visual,
+  state,
+  text,
+}: {
+  title: string;
+  subtitle?: string;
+  visual: Visual;
+  state: LogState;
+  text: string;
+}) {
+  const body = useRef<HTMLDivElement>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    const el = body.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [text, state]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* 剪贴板不可用时忽略 */
+    }
+  }
+  const lines = text.split("\n");
+  const status =
+    state === "running"
+      ? ["running", "执行中"]
+      : state === "error"
+        ? ["error", "执行失败"]
+        : ["done", "执行完成"];
+  const VIcon = visual.Icon;
+  return (
+    <section className={"logconsole " + state} aria-label="MCP 执行日志">
+      <div className="lc-head">
+        <span
+          className="lc-badge"
+          style={{ color: visual.color, background: visual.color + "1f" }}
+        >
+          <VIcon size={17} strokeWidth={2} />
+        </span>
+        <span className="lc-titles">
+          <strong className="lc-name" title={title}>
+            {title}
+          </strong>
+          {subtitle && (
+            <small className="lc-sub" title={subtitle}>
+              {subtitle}
+            </small>
+          )}
+        </span>
+        <span className={"lc-pill " + status[0]}>
+          {state === "running" && <i className="lc-spinner" />}
+          {status[1]}
+        </span>
+        <button
+          type="button"
+          className="lc-copy"
+          onClick={copy}
+          disabled={!text}
+          aria-label="复制日志"
+          title="复制日志"
+        >
+          {copied ? <Check size={14} /> : <Copy size={14} />}
+        </button>
+      </div>
+      <div className="lc-body" ref={body} role="log" aria-live="polite">
+        {state === "running" && !text ? (
+          <div className="lc-running">
+            <i className="lc-spinner" />
+            正在调用 MCP 工具，等待返回…
+          </div>
+        ) : (
+          lines.map((line, j) => {
+            const lv = logLevel(line) || (state === "error" ? "err" : "");
+            const Mark = lv ? levelIcon[lv] : null;
+            return (
+              <div key={j} className={"lc-line " + lv}>
+                <span className="lc-no">{String(j + 1).padStart(2, "0")}</span>
+                <span className="lc-mark">
+                  {Mark && <Mark size={13} strokeWidth={2.2} />}
+                </span>
+                <span className="lc-text">{line === "" ? " " : line}</span>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </section>
+  );
+}
 export default function Hub({ api, project = "" }) {
   const [view, V] = useState(0);
   const [catalog, set] = useState<any>(),
     [tool, T] = useState<any>(),
     [custom, C] = useState<any[]>([]),
     [out, O] = useState(""),
+    [bad, setBad] = useState(false),
     [busy, B] = useState(false);
   useEffect(() => {
     api("/hub")
       .then(set)
-      .catch((e) => O(e.message));
+      .catch((e) => {
+        setBad(true);
+        O(e.message);
+      });
   }, []);
   function choose(t) {
     O("");
+    setBad(false);
     T(t);
   }
   async function discover(server) {
     B(true);
     O("");
+    setBad(false);
     C([]);
     try {
       let a = await api("/hub/discover", { server });
       C(a);
       if (!a.length) O("服务未提供工具");
     } catch (e) {
+      setBad(true);
       O(e.message);
     } finally {
       B(false);
@@ -108,6 +265,7 @@ export default function Hub({ api, project = "" }) {
         return;
       B(true);
       O("");
+      setBad(false);
       const result = (
         await api(tool.link ? "/links/" + tool.link.id + "/run" : "/hub/run", {
           project: tool.link?.project,
@@ -120,6 +278,7 @@ export default function Hub({ api, project = "" }) {
       ).result;
       O(result || "执行结束，无文本返回");
     } catch (e) {
+      setBad(true);
       O(e.message);
     } finally {
       B(false);
@@ -212,8 +371,13 @@ export default function Hub({ api, project = "" }) {
             )}
           {(!tool.available || tool.demo) && (
             <p>
-              {tool.demo ? "连接实际服务需设置" : "请在服务器配置"}{" "}
-              <code>{tool.hint}</code> 并重启。详见 CONNECTORS.md。
+              {tool.demo
+                ? "连接实际服务需设置"
+                : tool.hint && tool.hint.includes("数据源")
+                  ? "请在「设置 → 数据源」中配置，保存后即时生效，无需重启："
+                  : "请在服务器配置"}{" "}
+              <code>{tool.hint}</code>
+              {tool.hint && tool.hint.includes("数据源") ? "" : " 并重启。详见 CONNECTORS.md。"}
             </p>
           )}
           {tool.available && (
@@ -266,8 +430,15 @@ export default function Hub({ api, project = "" }) {
           )}
         </>
       )}
-      {busy && <p>正在执行…</p>}
-      {out && <pre role="status">{out}</pre>}
+      {(busy || out) && (
+        <LogConsole
+          visual={toolVisual(tool)}
+          title={tool ? tool.name || tool.group : "MCP 服务"}
+          subtitle={tool ? tool.group : "自定义 MCP 工具发现"}
+          state={busy ? "running" : bad ? "error" : "done"}
+          text={out}
+        />
+      )}
     </div>
   );
 }

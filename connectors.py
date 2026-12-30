@@ -118,6 +118,47 @@ if any(os.getenv(k) for k in ["MYSQL_URL", "REDIS_URL", "ES_URL", "ROCKETMQ_URL"
             return "服务未配置或查询失败"
 
 
+@mcp.tool()
+async def log_query(
+    keyword: str = "",
+    service: str = "",
+    since: str = "1h",
+    limit: int = 200,
+) -> str:
+    """按关键词、服务名和时间窗查询 Loki 日志（如 15m/1h/24h），返回异常计数与日志，可用 trace 字段下钻链路。"""
+    import ops, json
+
+    try:
+        data = await ops.log_query(keyword, service, since, limit)
+        return json.dumps(data, ensure_ascii=False, default=str)[:14000]
+    except Exception:
+        return "日志查询失败：请检查 Loki 数据源配置与连通性"
+
+
+@mcp.tool()
+async def trace_query(service: str = "", limit: int = 20) -> str:
+    """列出 Jaeger/Tempo 最近链路摘要（traceId、跨度、错误数、最慢跨度）。"""
+    import ops, json
+
+    try:
+        data = await ops.trace_query(service, limit)
+        return json.dumps(data, ensure_ascii=False, default=str)[:12000]
+    except Exception:
+        return "链路查询失败：请检查 Jaeger/Tempo 数据源配置与连通性"
+
+
+@mcp.tool()
+async def trace_get(trace_id: str) -> str:
+    """按 traceId 获取完整调用链时间线、错误跨度与最慢跨度，用于延迟与根因分析。"""
+    import ops, json
+
+    try:
+        data = await ops.trace_get(trace_id)
+        return json.dumps(data, ensure_ascii=False, default=str)[:14000]
+    except Exception:
+        return "链路详情查询失败：请检查 traceId 或 Jaeger 配置"
+
+
 if __name__ == "__main__":
     import uvicorn, secrets
 

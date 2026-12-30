@@ -81,6 +81,17 @@
   height: 38px;
   border-radius: 11px;
 }
+.directory .brand-mono {
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  user-select: none;
+  font-family:
+    "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+}
+.directory .dcards span img {
+  display: block;
+}
 .directory strong {
   color: #1a2428;
   font-size: 15px;

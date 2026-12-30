@@ -1,3 +1,5 @@
+import "./theme";
+import "./themes.css";
 import {DiagnosticProgress} from "./DiagnosticProgress";
 import {diagnosisSteps,sampleEvidence} from "./diagnosis";
 import {Login,Account} from "./Login";
@@ -35,6 +37,7 @@ import "./ops.css";
 import { Runs, Files, ModelPanel, Plan } from "./Workspace";
 import { ListChecks, Files as FolderFiles, Settings2, Eye } from "lucide-react";
 import Hub from "./Hub";
+import { ScheduleManager, ScheduleForm } from "./SchedulePanel";
 import React, { useState as state, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { useEditor, EditorContent } from "@tiptap/react";
@@ -188,7 +191,6 @@ function CraftPanel() {
     </div>
   );
 }
-document.body.classList.toggle("dense",localStorage.dense==="yes");
 function App({account}) {
   const [assistantExpanded, setAssistantExpanded] = state(false);
   const [hours,setHours]=state(Number(localStorage.contextHours)||6);
@@ -244,6 +246,7 @@ function App({account}) {
     [period, Q] = state("每天"),
     [filter, J] = state(""),
     [recording, Z] = state(false);
+  const [editSchedule, setEditSchedule] = React.useState<any>(null);
   const scroller = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null),
     dialog = useRef<HTMLDialogElement>(null),
@@ -416,6 +419,11 @@ function App({account}) {
     E("原对话已保留，编辑后发送到新分支");
   }
   function close() {
+    if (modal === "新建定时任务" || modal === "编辑定时任务") {
+      setEditSchedule(null);
+      M("定时任务");
+      return;
+    }
     M("");
     if (narrow()) C(true);
   }
@@ -940,95 +948,58 @@ function App({account}) {
       case "定时任务":
       case "自动化":
         return (
-          <>
-            <p>
-              按服务器时间（{db.timezone}
-              ）执行，结果保存在任务列表。自动化禁用外部工具。
-            </p>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                let f = new FormData(e.currentTarget);
-                await api("/schedule", {
-                  period,
-                  push: f.get("push") === "on",
-                  at: f.get("at"),
-                  day: Number(f.get("day") || 0),
-                  run: { ...payload, prompt: f.get("prompt") },
-                });
-                await refresh();
-                E("已创建定时任务");
-              }}
-            >
-              <textarea
-                placeholder="例如：汇总本周项目资料，导出 PPT"
-                name="prompt"
-                required
-                defaultValue={draft}
-              />
-              <div className="pair">
-                <select value={period} onChange={(e) => Q(e.target.value)}>
-                  {["每天", "每周", "每月"].map((x) => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
-                {period !== "每天" && (
-                  <select name="day">
-                    {Array.from(
-                      { length: period === "每周" ? 7 : 28 },
-                      (_, i) => (
-                        <option key={i} value={period === "每周" ? i : i + 1}>
-                          {period === "每周"
-                            ? "周" + "一二三四五六日"[i]
-                            : i + 1 + "日"}
-                        </option>
-                      ),
-                    )}
-                  </select>
-                )}
-                <input required type="time" name="at" defaultValue="09:00" />
-              </div>
-              {db.push && (
-                <label>
-                  <input
-                    type="checkbox"
-                    style={{ width: "auto" }}
-                    name="push"
-                  />{" "}
-                  将结果发送至已配置的推送地址
-                </label>
-              )}
-              <button className="primary">
-                创建 · {local ? "本地处理" : "模型处理"}
-              </button>
-            </form>
-            {jobs.map((x) => (
-              <section key={x.id}>
-                <h5>{x.run.prompt}</h5>
-                <small>
-                  {x.delivery} {x.period} ·{" "}
-                  {new Date(x.next * 1000).toLocaleString()}
-                </small>
-                <div className="pair">
-                  {["run", "toggle"].map((a, i) => (
-                    <button
-                      key={a}
-                      onClick={async () => {
-                        await api("/job/" + x.id + "/" + a, {});
-                        await refresh();
-                      }}
-                    >
-                      {i ? (x.enabled ? "暂停" : "恢复") : "立即执行"}
-                    </button>
-                  ))}
-                  {x.last && <button onClick={() => open(x.last)}>结果</button>}
-                  <button onClick={() => remove({ ...x, name: x.run.prompt })}>
-                    <Trash2 />
-                  </button>
-                </div>
-              </section>
-            ))}
-          </>
+          <ScheduleManager
+            api={api}
+            jobs={jobs}
+            toast={E}
+            refresh={refresh}
+            openResult={open}
+            removeJob={remove}
+            onCreate={() => {
+              setEditSchedule(null);
+              M("新建定时任务");
+            }}
+            onEdit={(x) => {
+              setEditSchedule(x);
+              M("编辑定时任务");
+            }}
+            onUseTemplate={(t) => {
+              setEditSchedule(t);
+              M("新建定时任务");
+            }}
+            openSettings={() => {
+              sessionStorage.setItem("ops-prefs-tab", "远程通道");
+              M("设置");
+            }}
+          />
+        );
+      case "新建定时任务":
+      case "编辑定时任务":
+        return (
+          <ScheduleForm
+            api={api}
+            db={db}
+            base={payload}
+            draft={draft}
+            initial={editSchedule}
+            toast={E}
+            groupOptions={Array.from(
+              new Set(jobs.map((j) => j.group).filter(Boolean)),
+            )}
+            onDone={async () => {
+              await refresh();
+              setEditSchedule(null);
+              M("定时任务");
+            }}
+            onCancel={() => {
+              setEditSchedule(null);
+              M("定时任务");
+            }}
+            openSettings={() => {
+              sessionStorage.setItem("ops-prefs-tab", "远程通道");
+              M("设置");
+            }}
+          />
         );
       case "运行模式":
         return (
@@ -1647,9 +1618,9 @@ function App({account}) {
         }}
       />
       <dialog
-        aria-label={modal || undefined} className={modal === "设置"?"settings-dialog":modal === "文件与成果" ? "wide" : ""}
+        aria-label={modal || undefined} className={modal === "设置"?"settings-dialog":modal === "文件与成果" ? "wide" : (modal === "定时任务" || modal === "自动化" || modal === "新建定时任务" || modal === "编辑定时任务") ? "schedule-dialog" : ""}
         ref={dialog}
-        onCancel={() => M("")}
+        onCancel={(e) => { e.preventDefault(); close(); }}
       >
         <b>
           {modal}

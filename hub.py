@@ -48,6 +48,24 @@ labels = {
         "KUBE_WRITE=1 + KUBE_DEPLOYMENTS",
         {},
     ),
+    "log_query": (
+        "可观测性",
+        "查询日志",
+        "设置→数据源配置 Loki（或 LOKI_URL）",
+        {"keyword": "ERROR", "since": "1h", "limit": 100},
+    ),
+    "trace_query": (
+        "可观测性",
+        "链路列表",
+        "设置→数据源配置 Jaeger/Tempo（或 JAEGER_URL）",
+        {"limit": 20},
+    ),
+    "trace_get": (
+        "可观测性",
+        "链路详情",
+        "设置→数据源配置 Jaeger/Tempo（或 JAEGER_URL）",
+        {"trace_id": ""},
+    ),
 }
 
 
@@ -58,6 +76,16 @@ async def builtin():
 def target(key):
     if key.startswith("kube_"):
         return os.getenv("KUBE_NAMESPACE", "") + " " + os.getenv("KUBE_DEPLOYMENTS", "")
+    if key == "log_query":
+        import datasource_store
+
+        cfg = datasource_store.get("loki") or {}
+        return "Loki " + cfg.get("url", "")
+    if key in ("trace_query", "trace_get"):
+        import datasource_store
+
+        cfg = datasource_store.get("jaeger") or {}
+        return "Jaeger " + (cfg.get("service") or cfg.get("url", ""))
     if key == "repository_issues":
         return os.getenv("GITHUB_REPO", "")
     if key == "browser_flow":
@@ -80,9 +108,15 @@ async def catalog():
 
     tools = await builtin()
     result = []
+    runtime_gate = {"log_query": "loki", "trace_query": "jaeger", "trace_get": "jaeger"}
     for key, (group, name, hint, example) in labels.items():
-        available = key in tools
-        schema = tools[key].inputSchema if available else {}
+        registered = key in tools
+        available = registered
+        schema = tools[key].inputSchema if registered else {}
+        if key in runtime_gate:
+            import datasource_store
+
+            available = registered and datasource_store.is_configured(runtime_gate[key])
         if key == "python_calc":
             available = os.getenv("SANDBOX") == "1"
             schema = {"properties": {"code": {"type": "string"}}, "required": ["code"]}
@@ -95,6 +129,7 @@ async def catalog():
                 group=group,
                 name=name,
                 available=available,
+                registered=registered,
                 hint=hint,
                 example=example,
                 params=schema,
@@ -120,8 +155,19 @@ async def invoke(key, args, server=""):
         return await sandbox(args["code"])
     if key not in await builtin():
         raise ValueError()
-    parts = await mcp.call_tool(key, args)
-    return "\n".join(x.text for x in parts)[:30000]
+    result = await mcp.call_tool(key, args)
+    # 不同 FastMCP 版本/返回类型下，进程内 call_tool 可能返回：
+    # 内容列表、(内容列表, 结构化结果) 元组，或 CallToolResult。统一归一化为内容列表。
+    if isinstance(result, tuple):
+        result = result[0]
+    if hasattr(result, "content"):
+        if getattr(result, "isError", False):
+            raise ValueError("工具返回错误")
+        result = result.content
+    texts = []
+    for x in result or []:
+        texts.append(getattr(x, "text", None) if not isinstance(x, str) else x)
+    return "\n".join(t for t in texts if t is not None)[:30000]
 
 
 def install(app):

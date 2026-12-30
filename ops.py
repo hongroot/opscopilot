@@ -197,10 +197,26 @@ def summary(data, q):
 
 
 async def remote(prefix, route, body=None, params=None):
-    base = os.environ[prefix + "_URL"].rstrip("/")
-    if urlsplit(base).scheme != "https":
+    import datasource_store
+
+    # prefix -> datasource_store key；页面配置优先，未配置再回退环境变量
+    ds_key = {
+        "LOKI": "loki",
+        "JAEGER": "jaeger",
+        "ES": "elasticsearch",
+        "ALERTMANAGER": "alertmanager",
+        "ROCKETMQ": "rocketmq",
+        "PROMETHEUS": "prometheus",
+    }.get(prefix)
+    cfg = datasource_store.get(ds_key) if ds_key else None
+    if cfg:
+        base, key = cfg["url"], cfg.get("token", "")
+    else:
+        base = os.environ[prefix + "_URL"].rstrip("/")
+        key = os.getenv(prefix + "_TOKEN", "")
+    base = base.rstrip("/")
+    if not datasource_store._valid_url(base):
         raise ValueError()
-    key = os.getenv(prefix + "_TOKEN", "")
     async with httpx.AsyncClient(
         timeout=30, headers={"Authorization": "Bearer " + key} if key else {}
     ) as client:
@@ -209,6 +225,15 @@ async def remote(prefix, route, body=None, params=None):
         )
         r.raise_for_status()
         return r.json()
+
+
+def _ds_or_env(key, env_name):
+    import datasource_store
+
+    cfg = datasource_store.get(key)
+    if cfg:
+        return cfg
+    return None
 
 
 async def middleware(name):
@@ -293,10 +318,14 @@ async def collect(source):
             for x in raw[:500]
         ]
     if source == "log":
+        import datasource_store
+
+        cfg = datasource_store.get("loki") or {}
+        query = cfg.get("query") or os.environ.get("LOKI_QUERY", '{service_name=~".+"}')
         data = await remote(
             "LOKI",
             "/loki/api/v1/query_range",
-            params={"query": os.environ["LOKI_QUERY"], "limit": 300, "since": "1h"},
+            params={"query": query, "limit": 300, "since": "1h"},
         )
         result = []
         for stream in data["data"]["result"]:
@@ -314,11 +343,14 @@ async def collect(source):
                 )
         return result
     if source == "trace":
-        data = await remote(
-            "JAEGER",
-            "/api/traces",
-            params={"service": os.environ["JAEGER_SERVICE"], "limit": 20},
-        )
+        import datasource_store
+
+        cfg = datasource_store.get("jaeger") or {}
+        service = cfg.get("service") or os.environ.get("JAEGER_SERVICE", "")
+        params = {"limit": 20}
+        if service:
+            params["service"] = service
+        data = await remote("JAEGER", "/api/traces", params=params)
         result = []
         for t in data["data"]:
             services = {
@@ -350,6 +382,150 @@ async def collect(source):
                 )
         return result[:3000]
     raise ValueError()
+
+
+def _since_seconds(since):
+    m = re.fullmatch(r"(\d+)\s*(m|min|h|d)", str(since or "1h").strip())
+    if not m:
+        return 3600
+    n, unit = int(m.group(1)), m.group(2)
+    return n * {"m": 60, "min": 60, "h": 3600, "d": 86400}[unit]
+
+
+def _logql_escape(s):
+    return s.replace("\\", "\\\\").replace('"', '\\"')
+
+
+async def log_query(keyword: str = "", service: str = "", since: str = "1h", limit: int = 200):
+    """按关键词/服务/时间窗查询 Loki 日志，返回精简列表与异常计数。供 Agent 调用。"""
+    import datasource_store
+
+    cfg = datasource_store.get("loki")
+    if not cfg:
+        return {"configured": False, "message": "Loki 未配置，请在设置→数据源中配置 Loki 地址"}
+    limit = max(1, min(int(limit or 200), 500))
+    if service:
+        selector = '{service_name=~"%s"}' % _logql_escape(service)
+    else:
+        base = cfg.get("query") or '{service_name=~".+"}'
+        selector = base if base.lstrip().startswith("{") else '{service_name=~".+"}'
+    q = selector
+    if keyword:
+        q += ' |= "%s"' % _logql_escape(keyword[:200])
+    seconds = _since_seconds(since)
+    end_ns = int(time.time() * 1e9)
+    start_ns = end_ns - seconds * 10**9
+    data = await remote(
+        "LOKI",
+        "/loki/api/v1/query_range",
+        params={"query": q, "start": start_ns, "end": end_ns, "limit": limit, "direction": "backward"},
+    )
+    rows = []
+    error_like = 0
+    trace_re = re.compile(r'(?i)trace[_-]?id[" :=]+([a-z0-9-]+)')
+    for stream in (data.get("data") or {}).get("result", []):
+        labels = stream.get("stream", {})
+        svc = labels.get("service_name", labels.get("app", labels.get("service", "unknown")))
+        for ts, line in stream.get("values", []):
+            if re.search(r"error|fatal|exception|timeout|oomkilled|deadlock|失败|超时", line, re.I):
+                error_like += 1
+            m = trace_re.search(line)
+            rows.append({
+                "service": svc,
+                "at": ts,
+                "trace": m.group(1) if m else "",
+                "message": line[:600],
+            })
+    rows = rows[-limit:]
+    return {
+        "configured": True, "source": "loki", "query": q, "window": since,
+        "total": len(rows), "error_like": error_like,
+        "logs": rows,
+        "note": "结果已按时间倒序截断；可依据 trace 字段用 trace_get 下钻链路。",
+    }
+
+
+async def trace_query(service: str = "", limit: int = 20):
+    """列出 Jaeger/Tempo 最近链路摘要。供 Agent 调用。"""
+    import datasource_store
+
+    if not datasource_store.get("jaeger"):
+        return {"configured": False, "message": "Jaeger/Tempo 未配置，请在设置→数据源中配置"}
+    limit = max(1, min(int(limit or 20), 50))
+    cfg = datasource_store.get("jaeger") or {}
+    svc = service or cfg.get("service", "")
+    params = {"limit": limit}
+    if svc:
+        params["service"] = svc
+    data = await remote("JAEGER", "/api/traces", params=params)
+    items = []
+    for t in (data.get("data") or [])[:limit]:
+        spans = t.get("spans", [])
+        err = 0
+        for x in spans:
+            if any((a.get("key") == "error" and str(a.get("value")).lower() == "true")
+                   or (a.get("key") == "otel.status_code" and a.get("value") == "ERROR")
+                   for a in x.get("tags", [])):
+                err += 1
+        durs = [x.get("duration", 0) for x in spans]
+        items.append({
+            "trace": t.get("traceID"),
+            "spans": len(spans),
+            "errors": err,
+            "max_span_ms": round(max(durs) / 1000, 2) if durs else 0,
+            "start": t.get("spans", [{}])[0].get("startTime", 0) if spans else 0,
+        })
+    return {"configured": True, "source": "jaeger", "service": svc, "traces": items}
+
+
+def _parse_jaeger_trace(t):
+    processes = t.get("processes", {})
+    spans = t.get("spans", [])
+    svc_of = {pid: p.get("serviceName", "?") for pid, p in processes.items()}
+    span_svc = {x["spanID"]: svc_of.get(x.get("processID"), "?") for x in spans}
+    timeline = []
+    for x in sorted(spans, key=lambda s: s.get("startTime", 0)):
+        tags = {a.get("key"): a.get("value") for a in x.get("tags", [])}
+        is_err = str(tags.get("error", "")).lower() == "true" or tags.get("otel.status_code") == "ERROR"
+        ref = next((r.get("spanID") for r in x.get("references", []) if r.get("refType") == "CHILD_OF"), "")
+        timeline.append({
+            "service": span_svc.get(x["spanID"], "?"),
+            "operation": x.get("operationName"),
+            "ms": round(x.get("duration", 0) / 1000, 2),
+            "parent_service": span_svc.get(ref, ""),
+            "error": is_err,
+            "status_code": tags.get("http.status_code", tags.get("rpc.grpc.status_code", "")),
+        })
+    starts = [s.get("startTime", 0) for s in spans]
+    ends = [s.get("startTime", 0) + s.get("duration", 0) for s in spans]
+    total_us = (max(ends) - min(starts)) if spans else 0
+    slowest = sorted(timeline, key=lambda x: -x["ms"])[:8]
+    return {
+        "trace": t.get("traceID"),
+        "span_count": len(spans),
+        "duration_ms": round(total_us / 1000, 2),
+        "error_count": sum(1 for s in timeline if s["error"]),
+        "services": sorted({s["service"] for s in timeline}),
+        "slowest_spans": slowest,
+        "timeline": timeline[:120],
+    }
+
+
+async def trace_get(trace_id: str):
+    """按 traceId 获取完整链路：时间线、错误跨度、最慢跨度。供 Agent 调用。"""
+    import datasource_store
+
+    if not datasource_store.get("jaeger"):
+        return {"configured": False, "message": "Jaeger/Tempo 未配置，请在设置→数据源中配置"}
+    if not re.fullmatch(r"[0-9a-fA-F-]{8,64}", str(trace_id or "")):
+        return {"error": "trace_id 格式无效"}
+    data = await remote("JAEGER", "/api/traces/" + trace_id.strip())
+    traces = data.get("data") or []
+    if not traces:
+        return {"trace": trace_id, "found": False}
+    result = _parse_jaeger_trace(traces[0])
+    result["found"] = True
+    return result
 
 
 def intent(text):

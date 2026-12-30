@@ -119,9 +119,31 @@ async def agent(messages, model, stats, permission, emit, confirm, mcp=None):
         )
     from hub import builtin, invoke, target
 
+    # 只读连接器：默认「只读 / 仅导出」档也允许模型自动调用并直接执行，
+    # 这样 @专家 的集群巡检、无人值守定时任务才能真正读取实时状态。
+    # 写/副作用工具（扩缩容、发群消息、邮件、浏览器自动化等）不在此列，
+    # 仍只在「需确认」档挂载并逐次人工确认。
+    AUTO_READONLY_TOOLS = {
+        "kube_list",
+        "repository_issues",
+        "database_read",
+        "inspect_middleware",
+        "summarize_numbers",
+        "log_query",
+        "trace_query",
+        "trace_get",
+    }
     local_tools = {}
+    all_local = await builtin()
+
+    def tool_spec(key, t):
+        return dict(
+            type="function",
+            function=dict(name=key, description=t.description, parameters=t.inputSchema),
+        )
+
     if permission == "需确认":
-        local_tools = await builtin()
+        local_tools = dict(all_local)
         for key, t in local_tools.items():
             if (
                 key == "database_read"
@@ -131,14 +153,18 @@ async def agent(messages, model, stats, permission, emit, confirm, mcp=None):
             ):
                 local_tools[key] = None
                 continue
-            tools.append(
-                dict(
-                    type="function",
-                    function=dict(
-                        name=key, description=t.description, parameters=t.inputSchema
-                    ),
-                )
-            )
+            tools.append(tool_spec(key, t))
+    elif permission in ("只读", "仅导出"):
+        for key in sorted(AUTO_READONLY_TOOLS):
+            t = all_local.get(key)
+            if not t:
+                continue
+            # 未配置真实数据库时不挂示例/内存样例工具，避免把样例当真实数据
+            if key == "database_read" and not os.getenv("DATABASE_URL"):
+                continue
+            local_tools[key] = t
+            tools.append(tool_spec(key, t))
+
     links = {}
     if permission == "需确认":
         for name in servers:
@@ -158,11 +184,74 @@ async def agent(messages, model, stats, permission, emit, confirm, mcp=None):
                             ),
                         )
                     )
-    for n in range(5):
-        content, calls = await chat(messages, model, tools if n < 4 else [], emit)
+    # 有可用工具时，强约束模型“先取数再回答”，避免 flash 类弱模型只回文字、
+    # 甚至脑补“本地模式/连接器不可用”的拒答。
+    if tools:
+        directive = (
+            "\n\n【工具使用要求】你已连接实时工具（如 kube_list、log_query、"
+            "trace_query/trace_get、database_read、inspect_middleware）。"
+            "凡涉及当前集群健康、日志、调用链/延迟、数据库或中间件状态，"
+            "必须先调用对应工具取得真实返回，再基于返回数据作答；"
+            "严禁在未调用工具时声称“无法访问/本地模式/连接器未启用”，"
+            "也不得把通用检查框架冒充为实时巡检结论。"
+        )
+        if messages and messages[0].get("role") == "system":
+            messages[0]["content"] = str(messages[0].get("content", "")) + directive
+        else:
+            messages.insert(0, {"role": "system", "content": directive.strip()})
+
+    nudged = False
+    last_user = ""
+    for _m in reversed(messages):
+        if _m.get("role") == "user":
+            last_user = str(_m.get("content", ""))
+            break
+    live_intent = bool(
+        re.search(
+            r"k8s|kubernetes|集群|巡检|日志|log\s*query|链路|trace|延迟|耗时|p9[59]|"
+            r"数据库|慢查询|\bsql\b|中间件|redis|mysql|postgres|elastic|rocketmq|"
+            r"kafka|rabbitmq|工单|itsm|gpu|显存|pod|deployment|节点|告警|监控|副本",
+            last_user,
+            re.I,
+        )
+    )
+    for n in range(6):
+        # 首轮缓冲文本：若模型直接调工具则丢弃开场白；若纯文本则结束后回放，
+        # 若弱模型首轮“光说不练”，丢弃拒答并强制纠正一次。
+        buffered = []
+
+        def chat_emit(k, v, _n=n, _buf=buffered):
+            if _n == 0 and tools and k == "text":
+                _buf.append(v)
+                return
+            emit(k, v)
+
+        content, calls = await chat(
+            messages, model, tools if n < 5 else [], chat_emit
+        )
         if not calls:
+            if tools and not nudged and n == 0 and live_intent:
+                nudged = True
+                emit("step", "模型首轮未发起工具调用，已要求先调用实时工具")
+                messages.append(
+                    dict(role="assistant", content=content or "".join(buffered))
+                )
+                messages.append(
+                    dict(
+                        role="user",
+                        content=(
+                            "你还没有调用任何工具。涉及实时数据的问题必须立即调用合适的工具"
+                            "（集群用 kube_list，日志用 log_query，链路用 trace_query/trace_get，"
+                            "数据库用 database_read，中间件用 inspect_middleware），"
+                            "拿到真实返回后再输出结论；现在请直接发起工具调用。"
+                        ),
+                    )
+                )
+                continue
+            if buffered:
+                emit("text", "".join(buffered))
             return
-        if n == 4 or len(calls) > 6:
+        if n == 5 or len(calls) > 6:
             raise ValueError("调用次数超限")
         messages.append(dict(role="assistant", content=content, tool_calls=calls))
         for call in calls:
@@ -186,6 +275,9 @@ async def agent(messages, model, stats, permission, emit, confirm, mcp=None):
                     host, tool = links[key]
                     async with session(host) as s:
                         result = (await s.call_tool(tool, args)).model_dump_json()
+            elif permission in ("只读", "仅导出") and local_tools.get(key):
+                # 只读档：local_tools 仅包含 AUTO_READONLY_TOOLS 中真实注册的工具
+                result = await invoke(key, args)
             else:
                 raise ValueError("未授权的工具")
             emit("step", "工具返回 · " + str(links.get(key, key)))

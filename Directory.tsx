@@ -1,4 +1,5 @@
-import Centers, { Mark } from "./Centers";
+import { Mark } from "./Centers";
+import { BrandMark, brandHex, brandColor, brandOf } from "./BrandLogo";
 import React, { useState, useEffect } from "react";
 import {
   Cloud,
@@ -102,9 +103,6 @@ export default function Directory({ api, project, catalog, choose }) {
   );
   return (
     <div className="directory">
-      {!kind && !only && !q && group === "全部" && (
-        <Centers api={api} open={open} />
-      )}
       <div className="drow">
         <b>
           {kind ? (
@@ -158,14 +156,25 @@ export default function Directory({ api, project, catalog, choose }) {
           <div className="dcards">
             {cards.map(({ name, Icon, color, group }) => {
               const l = links(name),
-                native = local(name);
+                native = local(name),
+                isJenkins = name === "Jenkins",
+                isZentao = name === "禅道",
+                hex = brandHex(name),
+                tile = hex || color;
               return (
                 <button key={name} onClick={() => open(name)}>
-                  <span style={{ color, background: color + "11" }}>
-                    {name === "Jenkins" ? (
+                  <span
+                    style={{
+                      color: brandColor(name) || color,
+                      background: tile + "14",
+                    }}
+                  >
+                    {isJenkins ? (
                       <Mark i={4} />
-                    ) : name === "禅道" ? (
+                    ) : isZentao ? (
                       <Mark i={5} />
+                    ) : brandOf(name) ? (
+                      <BrandMark name={name} size={21} />
                     ) : (
                       <Icon size={21} />
                     )}

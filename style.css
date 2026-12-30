@@ -556,12 +556,14 @@ select {
 select {
   margin-bottom: 0.5em;
 }
-.primary,
-.primary:hover {
-  background: #1e3734;
+.primary {
+  background: var(--brand-ink);
   color: white;
   justify-content: center;
   margin-top: 0.5em;
+}
+.primary:hover {
+  background: var(--brand-ink-hover);
 }
 .toast,
 .loading {
@@ -571,7 +573,7 @@ select {
   transform: translateX(-50%);
   padding: 0.7em 1.2em;
   border-radius: 1em;
-  background: #172e29;
+  background: var(--brand-ink);
   color: white;
   z-index: 10;
 }
@@ -663,6 +665,194 @@ aside section {
 }
 .hub pre {
   max-height: 36vh;
+}
+.logconsole {
+  margin: 1em 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #12222c;
+  border: 1px solid #213947;
+  box-shadow:
+    0 14px 34px -18px rgba(9, 38, 46, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  font-size: 12.5px;
+  text-align: left;
+}
+.logconsole .lc-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  background: linear-gradient(180deg, #1c303c, #172935);
+  border-bottom: 1px solid #27414f;
+}
+.logconsole .lc-badge {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  flex: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+.logconsole .lc-titles {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.logconsole .lc-name {
+  color: #e6f4f2;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.logconsole .lc-sub {
+  margin: 0;
+  color: #7f9aa4;
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.logconsole .lc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  flex: none;
+}
+.logconsole .lc-pill.done {
+  color: #6ee7b7;
+  background: rgba(110, 231, 183, 0.12);
+}
+.logconsole .lc-pill.error {
+  color: #ff9d8f;
+  background: rgba(255, 157, 143, 0.12);
+}
+.logconsole .lc-pill.running {
+  color: #7dd3fc;
+  background: rgba(125, 211, 252, 0.12);
+}
+.logconsole .lc-head .lc-copy {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0;
+  border-radius: 8px;
+  color: #8fb0ba;
+  background: transparent;
+  flex: none;
+}
+.logconsole .lc-head .lc-copy:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+  color: #e6f4f2;
+}
+.logconsole .lc-head .lc-copy:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.logconsole .lc-body {
+  max-height: 340px;
+  overflow: auto;
+  padding: 10px 0;
+  font-family:
+    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: #d6e6e3;
+  scrollbar-width: thin;
+  scrollbar-color: #33505e transparent;
+}
+.logconsole .lc-body::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+.logconsole .lc-body::-webkit-scrollbar-thumb {
+  background: #33505e;
+  border-radius: 999px;
+  border: 2px solid #12222c;
+}
+.logconsole .lc-line {
+  display: grid;
+  grid-template-columns: 42px 18px 1fr;
+  align-items: baseline;
+  padding: 0 14px;
+}
+.logconsole .lc-line:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+.logconsole .lc-no {
+  color: #54707c;
+  user-select: none;
+  font-size: 11px;
+  padding-top: 1px;
+}
+.logconsole .lc-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 3px;
+  color: transparent;
+}
+.logconsole .lc-mark svg {
+  flex: none;
+}
+.logconsole .lc-line.err .lc-mark {
+  color: #ff9d8f;
+}
+.logconsole .lc-line.warn .lc-mark {
+  color: #ffce7a;
+}
+.logconsole .lc-line.ok .lc-mark {
+  color: #7fe7bd;
+}
+.logconsole .lc-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.logconsole .lc-line.err .lc-text {
+  color: #ff9d8f;
+}
+.logconsole .lc-line.warn .lc-text {
+  color: #ffce7a;
+}
+.logconsole .lc-line.ok .lc-text {
+  color: #7fe7bd;
+}
+.logconsole .lc-running {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  color: #9fc4cb;
+}
+.logconsole .lc-spinner {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid rgba(94, 234, 212, 0.22);
+  border-top-color: #5eead4;
+  animation: lc-spin 0.8s linear infinite;
+  flex: none;
+}
+@keyframes lc-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .hub h5 {
   display: flex;
